@@ -2,11 +2,15 @@ name: ci
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -16,4 +20,14 @@ jobs:
       - run: npm run typecheck
       - run: npm run check:lang
       - run: npm test
-      - run: npm run build
+      - run: ruby -c Formula/mdpress.rb
+      - run: ./scripts/package.sh
+      - run: ./scripts/smoke-tarball.sh release/mdpress-*.tar.gz
+      - name: Check Mermaid with a real browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mermaid" --no-fund --no-audit @mermaid-js/mermaid-cli@11.12.0
+          export PATH="$RUNNER_TEMP/mermaid/node_modules/.bin:$PATH"
+          printf '%s\n' '# Review' '' '```mermaid' 'flowchart LR' '  Draft --> Review' '```' > "$RUNNER_TEMP/diagram.md"
+          ./bin/mdpress.js render "$RUNNER_TEMP/diagram.md" --mermaid -f pdf,docx
+          test -s "$RUNNER_TEMP/diagram.pdf"
+          unzip -Z1 "$RUNNER_TEMP/diagram.docx" | grep -q '^word/media/.*\.png$'

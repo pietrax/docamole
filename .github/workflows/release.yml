@@ -1,29 +1,84 @@
 name: release
 on:
   push:
+    branches: ['release/v*']
     tags: ['v*']
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: mdpress-release
+  cancel-in-progress: false
+
 jobs:
-  release:
+  verify:
     runs-on: macos-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: brew install pandoc typst
-      - name: Tag matches the package.json version
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-      - run: npm ci && npm test
-      - run: ./scripts/package.sh
-      - run: ./scripts/smoke-tarball.sh release/mdpress-*.tar.gz
-      - name: Publish the release
+      - name: Check release version and source
+        id: version
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/*.tar.gz --generate-notes
-      - name: Open the PR on the tap
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            test "$GITHUB_REF_NAME" = "release/$tag"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          else
+            test "$GITHUB_REF_NAME" = "$tag"
+          fi
+          test -s "releases/$tag.md"
+          grep -F "tag: \"$tag\"" Formula/mdpress.rb
+          ruby -c Formula/mdpress.rb
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - run: brew install pandoc typst
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run check:lang
+      - run: npm test
+      - run: ./scripts/package.sh
+      - run: ./scripts/smoke-tarball.sh release/mdpress-*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mdpress-release
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mdpress-release
+          path: release
+      - name: Publish archive and checksum
         env:
-          GH_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
-        run: ./scripts/update-tap.sh "${GITHUB_REF_NAME#v}" release/mdpress-*.tar.gz
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          (cd release && sha256sum -c *.sha256)
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+            tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+            if grep -Fxq "refs/tags/$TAG" <<< "$tags"; then
+              echo "Tag $TAG already exists"
+              exit 1
+            fi
+          fi
+          gh release create "$TAG" release/*.tar.gz release/*.sha256 \
+            --target "$GITHUB_SHA" --title "mdpress $TAG" --notes-file "releases/$TAG.md"

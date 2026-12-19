@@ -107,7 +107,7 @@ export function TemplatesPage() {
             void create();
           }}
         >
-          <input placeholder={tr('web.catalog.newPlaceholder')} value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <input aria-label={tr('web.catalog.newPlaceholder')} placeholder={tr('web.catalog.newPlaceholder')} value={newName} onChange={(e) => setNewName(e.target.value)} />
           <button className="primary" type="submit" disabled={!newName.trim()}>
             {tr('web.catalog.create')}
           </button>

@@ -215,7 +215,7 @@ export async function render(req: RenderRequest): Promise<RenderResult> {
   if (req.logoPath && extname(req.logoPath).toLowerCase() === '.svg' && !isSelfContainedSvg(await readFile(req.logoPath))) {
     throw new MdpressError('errors.logoExternal', 'BAD_INPUT');
   }
-  const work = await mkdtemp(join(tmpdir(), 'mdpress-'));
+  const work = await mkdtemp(join(tmpdir(), 'docamole-'));
   try {
     let input = req.markdown;
     if (req.offline) {

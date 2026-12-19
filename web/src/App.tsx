@@ -20,12 +20,15 @@ export function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <strong className="brand">mdpress</strong>
+        <h1 className="brand">
+          <img src="/docamole.png" alt="" width="44" height="44" />
+          docamole
+        </h1>
         <nav>
-          <button className={tab === 'convert' ? 'active' : ''} onClick={() => setTab('convert')}>
+          <button aria-pressed={tab === 'convert'} onClick={() => setTab('convert')}>
             {tr('web.nav.convert')}
           </button>
-          <button className={tab === 'templates' ? 'active' : ''} onClick={() => setTab('templates')}>
+          <button aria-pressed={tab === 'templates'} onClick={() => setTab('templates')}>
             {tr('web.nav.templates')}
           </button>
         </nav>
@@ -33,7 +36,7 @@ export function App() {
       </header>
       {missing.length > 0 && (
         <div className="banner">
-          {tr('web.deps.missing', { names: missing.map((d) => d.name).join(', ') })} <a href="https://github.com/pietrax/mdpress#installation" target="_blank" rel="noreferrer">{tr('web.deps.install')}</a>
+          {tr('web.deps.missing', { names: missing.map((d) => d.name).join(', ') })} <a href="https://github.com/pietrax/docamole#installation" target="_blank" rel="noreferrer">{tr('web.deps.install')}</a>
         </div>
       )}
       <main>

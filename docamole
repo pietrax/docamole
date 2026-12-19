@@ -1,0 +1,4 @@
+#!/bin/sh
+# Keep the caller's working directory for relative paths and MCP.
+set -eu
+exec node "$(dirname "$0")/bin/docamole.js" "$@"

@@ -21,8 +21,8 @@ afterEach(async () => {
 });
 
 it('selects a shared directory without sharing personal settings', () => {
-  vi.stubEnv('MDPRESS_HOME', root);
-  vi.stubEnv('MDPRESS_TEMPLATES_DIR', 'brand-templates');
+  vi.stubEnv('DOCAMOLE_HOME', root);
+  vi.stubEnv('DOCAMOLE_TEMPLATES_DIR', 'brand-templates');
   expect(userTemplatesDir()).toBe(resolve('brand-templates'));
   expect(configPath()).toBe(join(root, 'config.json'));
   expect(Catalog.default().opts.userDir).toBe(resolve('brand-templates'));
@@ -120,9 +120,9 @@ it('never lets an imported id mask an existing slug or an imported slug mask an 
 });
 
 it('preserves a CLI default pin and fails closed after updating from a ZIP', async () => {
-  vi.stubEnv('MDPRESS_HOME', root);
+  vi.stubEnv('DOCAMOLE_HOME', root);
   const { main } = await import('../src/cli/program.js');
-  const cli = (...args: string[]) => main(['node', 'mdpress', ...args], { out: vi.fn(), err: vi.fn() }, local);
+  const cli = (...args: string[]) => main(['node', 'docamole', ...args], { out: vi.fn(), err: vi.fn() }, local);
   const current = await local.create({ slug: 'brand', name: 'Brand' });
   expect(await cli('templates', 'default', 'brand@1')).toBe(0);
   expect(JSON.parse(await readFile(configPath(), 'utf8')).defaultTemplate).toBe(current.template.id + '@1');

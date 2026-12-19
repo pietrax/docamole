@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mdpress-release
+  group: docamole-release
   cancel-in-progress: false
 
 jobs:
@@ -36,8 +36,8 @@ jobs:
             test "$GITHUB_REF_NAME" = "$tag"
           fi
           test -s "releases/$tag.md"
-          grep -F "tag: \"$tag\"" Formula/mdpress.rb
-          ruby -c Formula/mdpress.rb
+          grep -F "tag: \"$tag\"" Formula/docamole.rb
+          ruby -c Formula/docamole.rb
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - run: brew install pandoc typst
       - run: npm ci
@@ -45,10 +45,10 @@ jobs:
       - run: npm run check:lang
       - run: npm test
       - run: ./scripts/package.sh
-      - run: ./scripts/smoke-tarball.sh release/mdpress-*.tar.gz
+      - run: ./scripts/smoke-tarball.sh release/docamole-*.tar.gz
       - uses: actions/upload-artifact@v4
         with:
-          name: mdpress-release
+          name: docamole-release
           path: release/*
           if-no-files-found: error
           retention-days: 7
@@ -68,7 +68,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: mdpress-release
+          name: docamole-release
           path: release
       - name: Publish archive and checksum
         env:
@@ -85,4 +85,4 @@ jobs:
             fi
           fi
           gh release create "$TAG" release/*.tar.gz release/*.zip release/*.sha256 \
-            --target "$GITHUB_SHA" --title "mdpress $TAG" --notes-file "releases/$TAG.md"
+            --target "$GITHUB_SHA" --title "Docamole $TAG" --notes-file "releases/$TAG.md"

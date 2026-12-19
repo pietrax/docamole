@@ -1,4 +1,0 @@
-interface:
-  display_name: "mdpress"
-  short_description: "Render branded PDFs and Word files from Markdown"
-  default_prompt: "Use $mdpress to export my Markdown report to PDF and Word with our default template."

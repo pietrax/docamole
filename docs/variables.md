@@ -31,19 +31,19 @@ The team has completed the **{{project}}** inspection.
 Generate both formats from the same file.
 
 ```sh
-mdpress render review.md -t technical -f pdf,docx --offline
+docamole render review.md -t technical -f pdf,docx --offline
 ```
 
 ## Add a running header and footer
 
-1. Run `mdpress serve`, open **Templates** and duplicate **Technical**. Give the
+1. Run `docamole serve`, open **Templates** and duplicate **Technical**. Give the
    copy the slug `fleet-review`.
 2. Edit the header's center text to read `{client} / {project}`. Leave the side
    slots empty to use the whole width.
 3. Put `{classification} · Rev. {revision}` on the left of the footer and
    `{protocol} · {page}/{pages}` on the right. Save the template.
 4. Open **Convert**, choose the saved template and load `review.md`, or run
-   `mdpress render review.md -t fleet-review -f pdf,docx --offline`.
+   `docamole render review.md -t fleet-review -f pdf,docx --offline`.
 
 The template editor uses a sample document. A custom field remains visible as
 a placeholder until you preview a document that defines it.

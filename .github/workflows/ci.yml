@@ -29,13 +29,13 @@ jobs:
         run: npm run build
       - if: runner.os == 'macOS'
         run: |
-          ruby -c Formula/mdpress.rb
+          ruby -c Formula/docamole.rb
           ./scripts/package.sh
-          ./scripts/smoke-tarball.sh release/mdpress-*.tar.gz
+          ./scripts/smoke-tarball.sh release/docamole-*.tar.gz
       - uses: actions/upload-artifact@v4
         if: runner.os == 'macOS' && github.event_name == 'pull_request'
         with:
-          name: mdpress-release
+          name: docamole-release
           path: release/*
           if-no-files-found: error
           retention-days: 1
@@ -51,6 +51,9 @@ jobs:
           }
       - name: Check CLI, MCP and Mermaid in a real browser
         run: node scripts/smoke-platform.mjs . --mermaid
+      - name: Check the Docamole editor in Chrome
+        if: runner.os == 'Linux'
+        run: node scripts/smoke-web.mjs "$RUNNER_TEMP/mermaid"
 
   archive:
     if: github.event_name == 'pull_request'

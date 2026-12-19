@@ -1,0 +1,28 @@
+class Docamole < Formula
+  desc "Lay out Markdown as PDF and DOCX with customizable templates"
+  homepage "https://github.com/pietrax/docamole"
+  url "https://github.com/pietrax/docamole/releases/download/v__VERSION__/docamole-__VERSION__.tar.gz"
+  sha256 "__SHA256__"
+  license "MIT"
+
+  depends_on "node"
+  depends_on "pandoc"
+  depends_on "typst"
+
+  def install
+    libexec.install Dir["*"]
+    %w[docamole mdpress].each do |command|
+      (bin/command).write_env_script libexec/"bin/#{command}.js", PATH: "#{Formula["node"].opt_bin}:$PATH"
+    end
+  end
+
+  test do
+    ENV["DOCAMOLE_HOME"] = testpath/"settings"
+    assert_equal shell_output("#{bin}/docamole --version"), shell_output("#{bin}/mdpress --version")
+    system bin/"docamole", "doctor"
+    (testpath/"sample.md").write("---\ntitle: Sample\n---\n\n# Hello\n\nText.\n")
+    system bin/"docamole", "render", testpath/"sample.md", "-f", "pdf,docx"
+    assert_path_exists testpath/"sample.pdf"
+    assert_path_exists testpath/"sample.docx"
+  end
+end

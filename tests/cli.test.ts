@@ -11,26 +11,26 @@ import { hasTools, tempDir } from './helpers.js';
 
 let home: string;
 let catalog: Catalog;
-const saved = process.env.MDPRESS_HOME;
+const saved = process.env.DOCAMOLE_HOME;
 
 beforeEach(async () => {
   home = await tempDir();
-  process.env.MDPRESS_HOME = home;
+  process.env.DOCAMOLE_HOME = home;
   catalog = new Catalog({ builtinDir: builtinTemplatesDir, userDir: join(home, 'templates') });
 });
 afterEach(() => {
-  if (saved === undefined) delete process.env.MDPRESS_HOME;
-  else process.env.MDPRESS_HOME = saved;
+  if (saved === undefined) delete process.env.DOCAMOLE_HOME;
+  else process.env.DOCAMOLE_HOME = saved;
 });
 
 async function cli(...args: string[]) {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await main(['node', 'mdpress', ...args], { out: (s) => out.push(s), err: (s) => err.push(s) }, catalog, { LANG: 'C' });
+  const code = await main(['node', 'docamole', ...args], { out: (s) => out.push(s), err: (s) => err.push(s) }, catalog, { LANG: 'C' });
   return { code, out: out.join('\n'), err: err.join('\n') };
 }
 
-describe('mdpress templates', () => {
+describe('docamole templates', () => {
   it('list shows the built-ins and marks the default with *', async () => {
     const r = await cli('templates', 'list');
     expect(r.code).toBe(0);
@@ -72,7 +72,7 @@ describe('mdpress templates', () => {
   });
 });
 
-describe('mdpress render', () => {
+describe('docamole render', () => {
   it('usage errors: unknown template, format and file', async () => {
     await writeFile(join(home, 'd.md'), '# x\n');
     expect((await cli('render', join(home, 'd.md'), '-t', 'unknown-template')).err).toContain('not found');
@@ -88,10 +88,32 @@ describe('mdpress render', () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain(join(home, 'doc.pdf'));
     expect(existsSync(join(home, 'doc.docx'))).toBe(true);
+    expect(r.out).not.toContain('Holy Docamole');
+    expect(r.out.split('\n')).toHaveLength(2);
+  });
+
+  it.runIf(hasTools)('celebrates only successful interactive renders in the selected language', async () => {
+    const file = join(home, 'brief.md');
+    const lines: string[] = [];
+    const run = (...args: string[]) => main(['node', 'docamole', ...args], {
+      isTTY: true, out: (s) => lines.push(s), err: () => {},
+    }, catalog, { LANG: 'C' });
+    expect(await run('render', file)).toBe(1);
+    expect(lines).toEqual([]);
+    await writeFile(file, '# Brief');
+    expect(await run('render', file, '--offline', '-f', 'pdf,docx')).toBe(0);
+    expect(lines.at(-1)).toBe('🥑 Holy Docamole! Your documents are ready.');
+    expect(await run('render', file, '--offline', '--lang', 'it')).toBe(0);
+    expect(lines.at(-1)).toBe(t('cli.render.ready', {}, 'it'));
+    expect(await run('templates', 'show', 'report')).toBe(0);
+    expect(JSON.parse(lines.at(-1)!)).toMatchObject({ slug: 'report' });
   });
 });
 
-describe('mdpress general', () => {
+describe('docamole general', () => {
+  it('uses the new command name in help', async () => {
+    expect((await cli('--help')).out).toContain('Usage: docamole');
+  });
   it('--version prints the version', async () => {
     const r = await cli('--version');
     expect(r.code).toBe(0);
@@ -111,7 +133,7 @@ describe('language', () => {
   const run = async (args: string[], env: Record<string, string>) => {
     const out: string[] = [];
     const err: string[] = [];
-    const code = await main(['node', 'mdpress', ...args], { out: (s) => out.push(s), err: (s) => err.push(s) }, catalog, env);
+    const code = await main(['node', 'docamole', ...args], { out: (s) => out.push(s), err: (s) => err.push(s) }, catalog, env);
     return { code, out: out.join('\n'), err: err.join('\n') };
   };
 

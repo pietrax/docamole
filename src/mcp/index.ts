@@ -7,7 +7,7 @@ import { callTool, toolError, tools } from './tools.js';
 const MODERN = '2026-07-28';
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const PREFIX = 'io.modelcontextprotocol/';
-const serverInfo = { name: 'mdpress', version: JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')).version };
+const appVersion = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')).version;
 const capabilities = { tools: {} };
 const instructions = 'List templates, then render an existing project-relative Markdown file. Choose a new output base name for revisions.';
 
@@ -24,6 +24,12 @@ function validId(id: unknown): id is Id {
 
 /** MCP stdio uses one JSON-RPC message per UTF-8 line. Never log to stdout. */
 export async function startMcp(): Promise<void> {
+  // Keep the advertised tool names stable for clients that pin a launcher.
+  const oldLauncher = process.env.DOCAMOLE_LEGACY_CLI === '1';
+  const serverInfo = { name: oldLauncher ? 'mdpress' : 'docamole', version: appVersion };
+  const advertised = oldLauncher
+    ? tools.map((tool) => ({ ...tool, name: tool.name.replace(/^docamole_/, 'mdpress_') }))
+    : tools;
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
   let legacy: 'new' | 'initializing' | 'ready' = 'new';
   const pending = new Map<Id, AbortController>();
@@ -101,15 +107,17 @@ export async function startMcp(): Promise<void> {
       reply({ supportedVersions: [MODERN, ...LEGACY], capabilities, instructions });
     } else if (method === 'tools/list') {
       if (params.cursor !== undefined) error(id, -32602, 'Invalid cursor');
-      else reply({ tools });
+      else reply({ tools: advertised });
     } else if (method === 'tools/call') {
-      const { name, arguments: args = {} } = params;
-      if (typeof name !== 'string' || !tools.some((tool) => tool.name === name) || !object(args)) {
+      // Older clients may still have the original tool names in their cache.
+      const { arguments: args = {} } = params;
+      const name = typeof params.name === 'string' ? params.name.replace(/^mdpress_/, 'docamole_') : '';
+      if (!tools.some((tool) => tool.name === name) || !object(args)) {
         error(id, -32602, 'Unknown tool or invalid arguments object');
         continue;
       }
       if (pending.size >= 8) {
-        reply(toolError('The mdpress queue is full. Retry after a pending call completes.'));
+        reply(toolError('The Docamole queue is full. Retry after a pending call completes.'));
         continue;
       }
       // Serialize rendering while still accepting cancellation and ping messages.

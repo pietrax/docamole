@@ -17,10 +17,19 @@ beforeEach(async () => {
 afterEach(async () => { await rm(home, { recursive: true, force: true }); });
 
 function exchange(...messages: unknown[]) {
+  return exchangeWith({}, ...messages);
+}
+
+function exchangeWith(env: NodeJS.ProcessEnv, ...messages: unknown[]) {
   const input = messages.map((m) => typeof m === 'string' ? m : JSON.stringify(m)).join('\r\n') + '\r\n';
   const client = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/index.ts', 'mcp'], {
     cwd: packageRoot,
-    env: { ...process.env, MDPRESS_HOME: home, MDPRESS_TEMPLATES_DIR: join(home, 'templates'), MDPRESS_MCP_ROOT: root },
+    env: {
+      ...process.env,
+      DOCAMOLE_HOME: home, DOCAMOLE_TEMPLATES_DIR: join(home, 'templates'),
+      DOCAMOLE_MCP_ROOT: root, MDPRESS_MCP_ROOT: join(home, 'missing'),
+      DOCAMOLE_LEGACY_CLI: undefined, ...env,
+    },
     input, encoding: 'utf8', timeout: 30000,
   });
   expect(client.status, client.stderr || client.error?.message).toBe(0);
@@ -33,7 +42,7 @@ const meta = {
 };
 const request = (id: number, method: string, params: object = {}) => ({ jsonrpc: '2.0', id, method, params });
 const render = (id: number, args: object) => request(id, 'tools/call', {
-  _meta: meta, name: 'mdpress_render', arguments: { file: 'reports/status.md', ...args },
+  _meta: meta, name: 'docamole_render', arguments: { file: 'reports/status.md', ...args },
 });
 
 describe('MCP stdio', () => {
@@ -43,13 +52,14 @@ describe('MCP stdio', () => {
       request(2, 'tools/list', { _meta: { ...meta, 'io.modelcontextprotocol/protocolVersion': 'unknown' } }),
       request(3, 'tools/list'),
       request(4, 'tools/list', { _meta: meta }),
-      request(5, 'tools/call', { _meta: meta, name: 'mdpress_list_templates' }),
+      request(5, 'tools/call', { _meta: meta, name: 'docamole_list_templates' }),
     );
     expect(discovery.result).toMatchObject({ resultType: 'complete', capabilities: { tools: {} } });
+    expect(discovery.result._meta['io.modelcontextprotocol/serverInfo'].name).toBe('docamole');
     expect(discovery.result.supportedVersions).toContain('2026-07-28');
     expect(unsupported.error).toMatchObject({ code: -32022, data: { requested: 'unknown' } });
     expect(missing.error.code).toBe(-32602);
-    expect(list.result.tools.map((tool: { name: string }) => tool.name)).toEqual(['mdpress_list_templates', 'mdpress_render']);
+    expect(list.result.tools.map((tool: { name: string }) => tool.name)).toEqual(['docamole_list_templates', 'docamole_render']);
     expect(templates.result.structuredContent.templates).toContainEqual(expect.objectContaining({ slug: 'standard', isDefault: true, revision: 1 }));
     expect(JSON.parse(templates.result.content[0].text)).toEqual(templates.result.structuredContent);
   });
@@ -62,10 +72,36 @@ describe('MCP stdio', () => {
       request(2, 'tools/list'),
       request(3, 'ping'),
     );
-    expect(init.result).toMatchObject({ protocolVersion: negotiated, serverInfo: { name: 'mdpress' } });
+    expect(init.result).toMatchObject({ protocolVersion: negotiated, serverInfo: { name: 'docamole' } });
     expect(early.error.code).toBe(-32602);
     expect(list.result.tools).toHaveLength(2);
     expect(ping).toEqual({ jsonrpc: '2.0', id: 3, result: {} });
+  });
+
+  it('advertises only the original pair for the mdpress launcher and accepts both names', () => {
+    const [init, list, oldCall, newCall, unknown] = exchangeWith({ DOCAMOLE_LEGACY_CLI: '1' },
+      request(0, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } }),
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      request(1, 'tools/list'),
+      request(2, 'tools/call', { name: 'mdpress_list_templates' }),
+      request(3, 'tools/call', { name: 'docamole_list_templates' }),
+      request(4, 'tools/call', { name: 'mdpress_invalid' }),
+    ).sort((a, b) => a.id - b.id);
+    expect(init.result.serverInfo.name).toBe('mdpress');
+    expect(list.result.tools.map((tool: { name: string }) => tool.name)).toEqual(['mdpress_list_templates', 'mdpress_render']);
+    expect(oldCall.result.structuredContent.templates.length).toBeGreaterThan(0);
+    expect(newCall.result).toEqual(oldCall.result);
+    expect(unknown.error.code).toBe(-32602);
+  });
+
+  it.runIf(hasTools)('accepts cached mdpress tools and falls back to MDPRESS_MCP_ROOT', async () => {
+    const [templates, rendered] = exchangeWith({ DOCAMOLE_MCP_ROOT: undefined, MDPRESS_MCP_ROOT: root },
+      request(0, 'tools/call', { _meta: meta, name: 'mdpress_list_templates' }),
+      request(1, 'tools/call', { _meta: meta, name: 'mdpress_render', arguments: { file: 'reports/status.md' } }),
+    );
+    expect(templates.result.structuredContent.templates.length).toBeGreaterThan(0);
+    expect(rendered.result.structuredContent.outputs).toEqual(['reports/status.pdf']);
+    expect((await readFile(join(root, 'reports/status.pdf'))).subarray(0, 4).toString()).toBe('%PDF');
   });
 
   it('distinguishes malformed protocol messages and bad arguments, recovering after an error', () => {

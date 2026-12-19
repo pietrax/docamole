@@ -20,13 +20,13 @@ const renderArgs = z.strictObject({
 
 export const tools = [
   {
-    name: 'mdpress_list_templates',
-    description: 'List available mdpress templates, their current revisions and the default selection.',
+    name: 'docamole_list_templates',
+    description: 'List available Docamole templates, their current revisions and the default selection.',
     inputSchema: z.toJSONSchema(listArgs),
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
-    name: 'mdpress_render',
+    name: 'docamole_render',
     description: 'Render a local Markdown file offline. Creates new PDF or DOCX files beside it. Returns relative paths and warnings. Never overwrites.',
     inputSchema: z.toJSONSchema(renderArgs),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -74,7 +74,7 @@ async function inputPath(root: string, file: string) {
 }
 
 async function renderDocument(args: z.infer<typeof renderArgs>, signal: AbortSignal) {
-  const root = await realpath(process.env.MDPRESS_MCP_ROOT ?? process.cwd());
+  const root = await realpath(process.env.DOCAMOLE_MCP_ROOT ?? process.env.MDPRESS_MCP_ROOT ?? process.cwd());
   const file = await inputPath(root, args.file);
   const dir = dirname(file);
   const formats = [...new Set(args.formats ?? ['pdf' as const])];
@@ -95,7 +95,7 @@ async function renderDocument(args: z.infer<typeof renderArgs>, signal: AbortSig
   signal.throwIfAborted();
   // Render the complete set privately first. Hard links publish on the same filesystem
   // with exclusive creation, including if a file or dangling symlink appeared meanwhile.
-  const stage = await mkdtemp(join(dir, '.mdpress-'));
+  const stage = await mkdtemp(join(dir, '.docamole-'));
   const published: string[] = [];
   try {
     const result = await renderFile(file, {
@@ -129,7 +129,7 @@ export function toolError(text: string) {
 
 export async function callTool(name: string, args: Record<string, unknown>, signal: AbortSignal) {
   try {
-    const data = name === 'mdpress_list_templates'
+    const data = name === 'docamole_list_templates'
       ? await listTemplates(args)
       : await renderDocument(renderArgs.parse(args), signal);
     return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data };
@@ -139,7 +139,7 @@ export async function callTool(name: string, args: Record<string, unknown>, sign
     if (err instanceof MdpressError) {
       // Tool stderr and YAML parse errors can contain private text and local paths.
       if (err.code === 'TEMPLATE_NOT_FOUND' || err.code === 'DEPENDENCY_MISSING') return toolError(err.message);
-      return toolError(`mdpress could not render this document (${err.key}). Check the source locally with mdpress render --offline.`);
+      return toolError(`Docamole could not render this document (${err.key}). Check the source locally with docamole render --offline.`);
     }
     const code = (err as NodeJS.ErrnoException).code;
     if (code === 'EEXIST') return toolError('Output already exists. Choose another name.');

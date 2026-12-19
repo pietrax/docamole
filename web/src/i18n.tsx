@@ -2,11 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { LANGUAGES, isLanguage, normalizeLanguage, t, type Language, type Params } from '../../src/i18n/index.js';
 import { api, setApiLanguage } from './api';
 
-const STORAGE_KEY = 'mdpress.language';
+const STORAGE_KEY = 'docamole.language';
 
 function storedLanguage(): Language | null {
   try {
-    const value = localStorage.getItem(STORAGE_KEY);
+    const value = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem('mdpress.language');
     return isLanguage(value) ? value : null;
   } catch {
     return null;

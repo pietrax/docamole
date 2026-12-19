@@ -48,8 +48,8 @@ export function setApiLanguage(lang: Language): void {
 
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  headers.set('x-mdpress', '1');
-  headers.set('x-mdpress-lang', currentLanguage);
+  headers.set('x-docamole', '1');
+  headers.set('x-docamole-lang', currentLanguage);
   if (typeof init.body === 'string') headers.set('content-type', 'application/json');
   let res: Response;
   try {
@@ -85,7 +85,7 @@ function filenameFrom(res: Response, fallback: string): string {
 }
 
 function warningsFrom(res: Response): string[] {
-  const header = res.headers.get('x-mdpress-warnings');
+  const header = res.headers.get('x-docamole-warnings');
   if (!header) return [];
   try {
     return JSON.parse(decodeURIComponent(header)) as string[];

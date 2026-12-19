@@ -5,10 +5,10 @@ cd "$(dirname "$0")/.."
 VERSION=$(node -p "require('./package.json').version")
 STAGE_ROOT=$(mktemp -d)
 trap 'rm -rf "$STAGE_ROOT"' EXIT
-STAGE="$STAGE_ROOT/mdpress-$VERSION"
+STAGE="$STAGE_ROOT/docamole-$VERSION"
 mkdir -p "$STAGE/docs" "$STAGE/scripts"
 npm run build
-cp -R mdpress mdpress.cmd bin dist templates assets skills examples releases package.json package-lock.json README.md LICENSE "$STAGE/"
+cp -R docamole docamole.cmd mdpress mdpress.cmd bin dist templates assets skills examples releases package.json package-lock.json README.md LICENSE "$STAGE/"
 cp -R docs/{agents,mcp,mermaid,offline,releasing,templates,variables}.md docs/media "$STAGE/docs/"
 cp scripts/demo.sh scripts/demo.typ "$STAGE/scripts/"
 npm ls --omit=dev --all --parseable > "$STAGE_ROOT/deps"
@@ -29,10 +29,10 @@ for (const path of readFileSync(file, 'utf8').trim().split('\n')) {
 JS
 mkdir -p release
 export COPYFILE_DISABLE=1
-tar -czf "release/mdpress-$VERSION.tar.gz" -C "$STAGE_ROOT" "mdpress-$VERSION"
-(cd "$STAGE_ROOT" && zip -qXr "windows.zip" "mdpress-$VERSION")
-mv "$STAGE_ROOT/windows.zip" "release/mdpress-$VERSION.zip"
+tar -czf "release/docamole-$VERSION.tar.gz" -C "$STAGE_ROOT" "docamole-$VERSION"
+(cd "$STAGE_ROOT" && zip -qXr "windows.zip" "docamole-$VERSION")
+mv "$STAGE_ROOT/windows.zip" "release/docamole-$VERSION.zip"
 for ext in tar.gz zip; do
-  (cd release && shasum -a 256 "mdpress-$VERSION.$ext" > "mdpress-$VERSION.$ext.sha256")
-  cat "release/mdpress-$VERSION.$ext.sha256"
+  (cd release && shasum -a 256 "docamole-$VERSION.$ext" > "docamole-$VERSION.$ext.sha256")
+  cat "release/docamole-$VERSION.$ext.sha256"
 done

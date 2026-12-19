@@ -52,7 +52,7 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
   let serverLanguage: Language =
     opts.language ?? detectLanguage({ config: (await readConfig().catch(() => ({}) as Config)).language, env: process.env });
   const requestLanguage = (req: FastifyRequest): Language =>
-    normalizeLanguage(String(req.headers['x-mdpress-lang'] ?? '')) ?? serverLanguage;
+    normalizeLanguage(String(req.headers['x-docamole-lang'] ?? req.headers['x-mdpress-lang'] ?? '')) ?? serverLanguage;
   const app = Fastify({ bodyLimit: 6 * 1024 * 1024 });
   const thumbnails = new Map<string, Buffer>();
   let fonts: Promise<string[]> | null = null;
@@ -66,7 +66,8 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
   app.addHook('onRequest', async (req, reply) => {
     const host = (req.headers.host ?? '').replace(/:\d+$/, '');
     if (!ALLOWED_HOSTS.includes(host)) return reply.code(403).send({ error: t('errors.hostNotAllowed', {}, requestLanguage(req)) });
-    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers['x-mdpress'] !== '1') {
+    const marker = req.headers['x-docamole'] ?? req.headers['x-mdpress'];
+    if (req.method !== 'GET' && req.method !== 'HEAD' && marker !== '1') {
       return reply.code(403).send({ error: t('errors.headerMissing', {}, requestLanguage(req)) });
     }
   });
@@ -220,10 +221,12 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
         cover: typeof b.cover === 'boolean' ? b.cover : undefined,
       },
     });
+    // Reply in the client's protocol without duplicating long warning lists.
+    const warningHeader = req.headers['x-docamole'] === '1' ? 'x-docamole-warnings' : 'x-mdpress-warnings';
     return reply
       .type(format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       .header('content-disposition', contentDisposition(`${stem}.${format}`))
-      .header('x-mdpress-warnings', encodeURIComponent(JSON.stringify(result.warnings.map((w) => localizeWarning(w, requestLanguage(req))))))
+      .header(warningHeader, encodeURIComponent(JSON.stringify(result.warnings.map((w) => localizeWarning(w, requestLanguage(req))))))
       .send(result.data);
   });
 

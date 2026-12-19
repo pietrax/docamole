@@ -81,13 +81,20 @@ function buildProgram(io: CliIO, state: State, catalog: Catalog, lang: Language)
     .option('--cover', tr('cli.render.cover'))
     .option('--no-cover', tr('cli.render.noCover'))
     .option('--debug', tr('cli.render.debug'))
-    .action(async (file: string, o: { template?: string; format: string; output?: string; toc?: boolean; cover?: boolean; debug?: boolean }) => {
+    .option('--offline', tr('cli.render.offline'))
+    .option('--mermaid', tr('cli.render.mermaid'))
+    .action(async (file: string, o: {
+      template?: string; format: string; output?: string; toc?: boolean; cover?: boolean;
+      debug?: boolean; offline?: boolean; mermaid?: boolean;
+    }) => {
       const result = await renderFile(file, {
         templateRef: o.template,
         formats: parseFormats(o.format),
         output: o.output,
         overrides: { toc: o.toc, cover: o.cover },
         debug: o.debug,
+        offline: o.offline,
+        mermaid: o.mermaid,
         catalog,
       });
       for (const w of result.warnings) io.err(tr('cli.render.warning', { message: localizeWarning(w, lang) }));
@@ -101,8 +108,8 @@ function buildProgram(io: CliIO, state: State, catalog: Catalog, lang: Language)
     const def = await defaultTemplateRef();
     for (const e of await catalog.list()) {
       const tpl = e.template;
-      const mark = tpl.id === def || tpl.slug === def ? '*' : ' ';
-      io.out(`${mark} ${tpl.id}  ${tpl.slug.padEnd(20)} ${tpl.name}${e.builtin ? `  ${tr('cli.templates.builtin')}` : ''}`);
+      const mark = [tpl.id, tpl.slug].some((ref) => def === ref || def === `${ref}@${tpl.revision}`) ? '*' : ' ';
+      io.out(`${mark} ${tpl.id}  ${(tpl.slug + '@' + tpl.revision).padEnd(22)} ${tpl.name}${e.builtin ? `  ${tr('cli.templates.builtin')}` : ''}`);
     }
   });
 
@@ -120,16 +127,26 @@ function buildProgram(io: CliIO, state: State, catalog: Catalog, lang: Language)
       io.out(tr('cli.templates.created', { slug: e.template.slug, id: e.template.id, dir: e.dir }));
     });
 
-  templates.command('import <file>').description(tr('cli.templates.import')).action(async (file: string) => {
-    let data: Buffer;
-    try {
-      data = await readFile(file);
-    } catch {
-      throw new MdpressError('errors.fileNotFound', 'BAD_INPUT', { file });
-    }
-    const e = await catalog.importZip(data);
-    io.out(tr('cli.templates.imported', { slug: e.template.slug, id: e.template.id }));
+  templates.command('sync').description(tr('cli.templates.sync')).action(async () => {
+    const { syncTemplates } = await import('../core/template-sync.js');
+    const { dir, commit } = await syncTemplates(catalog.opts.userDir);
+    io.out(tr('cli.templates.synced', { dir, commit }));
   });
+
+  templates
+    .command('import <file>')
+    .description(tr('cli.templates.import'))
+    .option('--update', tr('cli.templates.update'))
+    .action(async (file: string, o: { update?: boolean }) => {
+      let data: Buffer;
+      try {
+        data = await readFile(file);
+      } catch {
+        throw new MdpressError('errors.fileNotFound', 'BAD_INPUT', { file });
+      }
+      const e = await catalog.importZip(data, { update: o.update });
+      io.out(tr('cli.templates.imported', { slug: e.template.slug, id: e.template.id }));
+    });
 
   templates
     .command('export <ref>')
@@ -147,7 +164,8 @@ function buildProgram(io: CliIO, state: State, catalog: Catalog, lang: Language)
     await catalog.remove(ref);
     io.out(tr('cli.templates.deleted', { ref }));
     const config = await readConfig();
-    if (config.defaultTemplate === entry.template.id || config.defaultTemplate === entry.template.slug) {
+    const current = config.defaultTemplate?.split('@')[0];
+    if (current === entry.template.id || current === entry.template.slug) {
       delete config.defaultTemplate;
       await writeConfig(config);
       io.out(tr('cli.templates.defaultReset'));
@@ -163,23 +181,30 @@ function buildProgram(io: CliIO, state: State, catalog: Catalog, lang: Language)
         return;
       }
       const e = await catalog.resolve(ref);
-      await writeConfig({ ...(await readConfig()), defaultTemplate: e.template.id });
+      const defaultTemplate = ref.includes('@') ? `${e.template.id}@${e.template.revision}` : e.template.id;
+      await writeConfig({ ...(await readConfig()), defaultTemplate });
       io.out(tr('cli.templates.defaultSet', { slug: e.template.slug, id: e.template.id }));
     });
+
+  program.command('mcp').description(tr('cli.mcp')).action(async () => {
+    const { startMcp } = await import('../mcp/index.js');
+    await startMcp();
+  });
 
   program
     .command('serve')
     .description(tr('cli.serve.description'))
     .option('-p, --port <port>', tr('cli.serve.port'), '4321')
     .option('--no-open', tr('cli.serve.noOpen'))
-    .action(async (o: { port: string; open: boolean }) => {
+    .option('--offline', tr('cli.serve.offline'))
+    .action(async (o: { port: string; open: boolean; offline?: boolean }) => {
       const port = Number(o.port);
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
         throw new MdpressError('errors.portInvalid', 'BAD_INPUT', { port: o.port });
       }
       const { startServer } = await import('../server/app.js');
       try {
-        const { url } = await startServer({ port, open: o.open, catalog, language: lang });
+        const { url } = await startServer({ port, open: o.open, catalog, language: lang, offline: o.offline });
         io.out(tr('cli.serve.listening', { url }));
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE') {

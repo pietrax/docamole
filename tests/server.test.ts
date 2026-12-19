@@ -217,3 +217,26 @@ describe('language', () => {
     expect(r.statusCode).toBe(403);
   });
 });
+
+describe('web and CLI share template preferences', () => {
+  it('resolves a pinned default, refuses an unknown selection and resets it on deletion', async () => {
+    const created = (await app.inject({ method: 'POST', url: '/api/templates', headers: H, payload: { slug: 'alpha', name: 'Alpha' } })).json();
+    const set = (ref: string) => app.inject({ method: 'PUT', url: '/api/default-template', headers: H, payload: { ref } });
+    expect((await set('alpha@1')).statusCode).toBe(200);
+    expect((await set('missing')).statusCode).toBe(404);
+    const prefs = (await app.inject({ method: 'GET', url: '/api/preferences' })).json();
+    expect(prefs).toEqual({ defaultTemplate: created.id + '@1', offlineRequired: false });
+    expect(await readConfig()).toMatchObject({ defaultTemplate: prefs.defaultTemplate });
+    await app.inject({ method: 'DELETE', url: '/api/templates/alpha', headers: H });
+    expect((await readConfig()).defaultTemplate).toBeUndefined();
+  });
+
+  it('updates from a ZIP only when explicitly requested', async () => {
+    const created = (await app.inject({ method: 'POST', url: '/api/templates', headers: H, payload: { slug: 'team', name: 'Team' } })).json();
+    const zip = await app.inject({ method: 'GET', url: '/api/templates/team/export' });
+    const send = (update: boolean) => app.inject({ method: 'POST', url: '/api/templates/import?update=' + update,
+      headers: { ...H, 'content-type': 'application/zip' }, payload: zip.rawPayload });
+    expect((await send(false)).json().slug).toBe('team-2');
+    expect((await send(true)).json()).toMatchObject({ id: created.id, slug: 'team', revision: 1 });
+  });
+});

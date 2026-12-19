@@ -1,47 +1,66 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type RenderBody, type TemplateSummary } from '../api';
 import { useI18n } from '../i18n';
+import { matchesRef, override, type OptionMode } from '../preferences';
 import { saveBlob, useDebouncedEffect, useObjectUrl } from '../util';
 
-type CoverMode = 'auto' | 'on' | 'off';
-
-export function ConvertPage() {
+export function ConvertPage({ active }: { active: boolean }) {
   const { t: tr } = useI18n();
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
-  const [templateId, setTemplateId] = useState<string | null>(null);
+  const [choice, setChoice] = useState<string | null>(null);
+  const [defaultRef, setDefaultRef] = useState('');
+  const previousDefault = useRef('');
+  const [offline, setOffline] = useState(true);
+  const [offlineRequired, setOfflineRequired] = useState(false);
+  const [ready, setReady] = useState(false);
+  const selected = templates.find((t) => matchesRef(t, choice ?? defaultRef));
+  const templateRef = selected && `${selected.id}@${selected.revision}`;
   const [markdown, setMarkdown] = useState('');
   const [filename, setFilename] = useState('document.md');
-  const [toc, setToc] = useState(false);
-  const [cover, setCover] = useState<CoverMode>('auto');
+  const [toc, setToc] = useState<OptionMode>('auto');
+  const [cover, setCover] = useState<OptionMode>('auto');
   const [previewUrl, setPreview] = useObjectUrl();
   const [warnings, setWarnings] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [version] = useState(() => String(Date.now()));
-
   useEffect(() => {
-    api
-      .listTemplates()
-      .then((list) => {
+    if (!active) {
+      setReady(false);
+      return;
+    }
+    let cancelled = false;
+    Promise.all([api.listTemplates(), api.preferences()])
+      .then(([list, prefs]) => {
+        if (cancelled) return;
         setTemplates(list);
-        setTemplateId((cur) => cur ?? list.find((t) => t.slug === 'standard')?.id ?? list[0]?.id ?? null);
+        const changed = previousDefault.current !== prefs.defaultTemplate;
+        previousDefault.current = prefs.defaultTemplate;
+        setChoice((cur) => !changed && cur && list.some((t) => t.id === cur) ? cur : null);
+        setDefaultRef(prefs.defaultTemplate);
+        setOfflineRequired(prefs.offlineRequired);
+        setReady(true);
+        setError(null);
       })
-      .catch((e: Error) => setError(e.message));
-  }, []);
+      .catch((e: Error) => { if (!cancelled) setError(e.message); });
+    return () => { cancelled = true; };
+  }, [active]);
 
   const body = (format: 'pdf' | 'docx'): RenderBody => ({
     markdown,
     filename,
-    template: templateId ?? undefined,
+    template: templateRef,
     format,
-    toc,
-    cover: cover === 'auto' ? undefined : cover === 'on',
+    offline: offlineRequired || offline,
+    toc: override(toc),
+    cover: override(cover),
   });
 
   useDebouncedEffect(
     () => {
-      if (!markdown.trim() || !templateId) {
+      if (!active || !ready || !markdown.trim() || !templateRef) {
+        setPreview(null);
+        setWarnings([]);
         setBusy(false);
         return;
       }
@@ -56,7 +75,11 @@ export function ConvertPage() {
           setError(null);
         })
         .catch((e: Error) => {
-          if (!cancelled) setError(e.message);
+          if (!cancelled) {
+            setPreview(null);
+            setWarnings([]);
+            setError(e.message);
+          }
         })
         .finally(() => {
           if (!cancelled) setBusy(false);
@@ -65,7 +88,7 @@ export function ConvertPage() {
         cancelled = true;
       };
     },
-    [markdown, templateId, toc, cover],
+    [active, ready, markdown, filename, templateRef, toc, cover, offlineRequired, offline],
     600,
   );
 
@@ -78,6 +101,7 @@ export function ConvertPage() {
     try {
       const r = await api.render(body(format));
       saveBlob(r.blob, r.filename);
+      setWarnings(r.warnings);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -122,22 +146,33 @@ export function ConvertPage() {
         </div>
 
         <h2>{tr('web.convert.template')}</h2>
+        {ready && !selected && <p className="error">{tr('web.convert.defaultUnavailable', { ref: defaultRef })}</p>}
         <div className="thumbs">
           {templates.map((t) => (
-            <button key={t.id} className={`thumb${t.id === templateId ? ' selected' : ''}`} onClick={() => setTemplateId(t.id)}>
-              <img src={api.thumbnailUrl(t.id, version)} alt="" loading="lazy" />
-              <span>{t.name}</span>
+            <button key={t.id} className={`thumb${t.id === selected?.id ? ' selected' : ''}`} aria-pressed={t.id === selected?.id} onClick={() => setChoice(t.id)}>
+              <img src={api.thumbnailUrl(t.id, String(t.revision))} alt="" loading="lazy" />
+              <span>{t.name} · r{t.revision}</span>
             </button>
           ))}
         </div>
 
         <h2>{tr('web.convert.options')}</h2>
         <label className="check">
-          <input type="checkbox" checked={toc} onChange={(e) => setToc(e.target.checked)} /> {tr('web.convert.includeToc')}
+          <input type="checkbox" checked={offlineRequired || offline} disabled={offlineRequired}
+            onChange={(e) => setOffline(e.target.checked)} /> {tr('web.convert.offline')}
+        </label>
+        <p className="hint">{tr(offlineRequired || offline ? 'web.convert.offlineHint' : 'web.convert.onlineHint')}</p>
+        <label className="field">
+          <span className="label">{tr('web.convert.includeToc')}</span>
+          <select value={toc} onChange={(e) => setToc(e.target.value as OptionMode)}>
+            <option value="auto">{tr('web.convert.coverAuto')}</option>
+            <option value="on">{tr('web.convert.coverOn')}</option>
+            <option value="off">{tr('web.convert.coverOff')}</option>
+          </select>
         </label>
         <label className="field">
           <span className="label">{tr('web.convert.cover')}</span>
-          <select value={cover} onChange={(e) => setCover(e.target.value as CoverMode)}>
+          <select value={cover} onChange={(e) => setCover(e.target.value as OptionMode)}>
             <option value="auto">{tr('web.convert.coverAuto')}</option>
             <option value="on">{tr('web.convert.coverOn')}</option>
             <option value="off">{tr('web.convert.coverOff')}</option>
@@ -145,10 +180,10 @@ export function ConvertPage() {
         </label>
 
         <div className="actions">
-          <button className="primary" disabled={!markdown.trim()} onClick={() => void download('pdf')}>
+          <button className="primary" disabled={!ready || !templateRef || !markdown.trim()} onClick={() => void download('pdf')}>
             {tr('web.convert.downloadPdf')}
           </button>
-          <button className="primary" disabled={!markdown.trim()} onClick={() => void download('docx')}>
+          <button className="primary" disabled={!ready || !templateRef || !markdown.trim()} onClick={() => void download('docx')}>
             {tr('web.convert.downloadDocx')}
           </button>
         </div>

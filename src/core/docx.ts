@@ -2,7 +2,8 @@ import JSZip from 'jszip';
 import { imageSize } from 'image-size';
 import type { Language } from '../i18n/index.js';
 import type { DocMeta } from './frontmatter.js';
-import { PAGE_SIZES_MM, SCALE, lighten, parsePlaceholders, type Band, type Slot, type Template } from './theme.js';
+import { PAGE_SIZES_MM, SCALE, lighten, type Band, type Slot, type Template } from './theme.js';
+import { parseBandText } from './variables.js';
 
 export interface DocxContext {
   template: Template;
@@ -186,7 +187,7 @@ function textRun(text: string, rPr: string): string {
 }
 
 function slotRuns(value: string, ctx: DocxContext, rPr: string): string {
-  return parsePlaceholders(value)
+  return parseBandText(value, ctx.meta.variables)
     .map((seg) => {
       if (seg.kind === 'text') return textRun(seg.value, rPr);
       if (seg.name === 'page' || seg.name === 'pages') {

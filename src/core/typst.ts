@@ -1,4 +1,5 @@
-import { SCALE, lighten, parsePlaceholders, type Band, type CoverFieldName, type Slot, type Template } from './theme.js';
+import { SCALE, lighten, type Band, type CoverFieldName, type Slot, type Template } from './theme.js';
+import { parseBandText, type Variables } from './variables.js';
 
 export interface TypstContext {
   template: Template;
@@ -6,6 +7,7 @@ export interface TypstContext {
   cover: boolean;
   toc: boolean;
   fallbackTitle: string;
+  variables?: Variables;
   /** Font families Typst can see (from `typst fonts`); used to resolve names like "DM Sans" → "DM Sans 9pt". */
   fonts?: readonly string[];
 }
@@ -44,8 +46,8 @@ export function typstString(value: string): string {
 }
 
 /** Slot text with placeholders → Typst content block. */
-export function textContent(text: string): string {
-  const parts = parsePlaceholders(text).map((s) =>
+export function textContent(text: string, variables?: Variables): string {
+  const parts = parseBandText(text, variables).map((s) =>
     s.kind === 'text' ? `#${typstString(s.value)}` : `#${FIELD_EXPR[s.name]}`,
   );
   return `[${parts.join('')}]`;
@@ -62,7 +64,7 @@ function isBlank(slot: Slot, ctx: TypstContext): boolean {
 }
 
 function slotContent(slot: Slot, ctx: TypstContext): string {
-  if (slot.type === 'text') return textContent(slot.value);
+  if (slot.type === 'text') return textContent(slot.value, ctx.variables);
   if (slot.type === 'logo' && ctx.logoPath) {
     // Shrink the logo to the column width instead of letting it overflow and get clipped.
     const path = typstString(ctx.logoPath);
@@ -174,6 +176,10 @@ export function buildTypstTemplate(ctx: TypstContext): string {
     quote,
     `#set table(inset: 6pt, stroke: 0.5pt + rgb("${lighten(c.muted, 0.5)}")${striped})`,
     '#show figure.where(kind: table): set figure.caption(position: top)',
+    // Pandoc wraps tables in figure(align(center)[table(align: auto…)]): let them break across
+    // pages, and left-align cells that Markdown leaves without an explicit alignment.
+    '#show figure.where(kind: table): set block(breakable: true)',
+    '#show table.cell.where(align: auto): set align(start)',
     ctx.cover ? coverPage(ctx) : titleBlock(ctx),
     ctx.toc ? '#outline(depth: 3)\n#pagebreak(weak: true)' : '',
     '$body$',

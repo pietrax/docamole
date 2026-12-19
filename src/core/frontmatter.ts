@@ -1,5 +1,6 @@
 import { parse } from 'yaml';
 import { MdpressError } from './errors.js';
+import { readVariables, type Variables } from './variables.js';
 
 export interface DocMeta {
   title?: string;
@@ -8,6 +9,7 @@ export interface DocMeta {
   date?: string;
   toc?: boolean;
   cover?: boolean;
+  variables?: Variables;
 }
 
 const FRONTMATTER_RE = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
@@ -44,6 +46,7 @@ export function readFrontmatter(markdown: string): DocMeta {
     date: plain(d.date),
     toc: bool(d.toc),
     cover: bool(d.cover),
+    variables: readVariables(d.variables),
   };
   return Object.fromEntries(Object.entries(meta).filter(([, v]) => v !== undefined)) as DocMeta;
 }

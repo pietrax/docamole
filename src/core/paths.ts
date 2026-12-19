@@ -15,7 +15,8 @@ export function mdpressHome(): string {
 }
 
 export function userTemplatesDir(): string {
-  return join(mdpressHome(), 'templates');
+  const override = process.env.MDPRESS_TEMPLATES_DIR;
+  return override ? resolve(override) : join(mdpressHome(), 'templates');
 }
 
 export function configPath(): string {

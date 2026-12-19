@@ -36,7 +36,10 @@ export function App() {
           {tr('web.deps.missing', { names: missing.map((d) => d.name).join(', ') })} {tr('web.deps.install')} <code>brew install pandoc typst</code>.
         </div>
       )}
-      <main>{tab === 'convert' ? <ConvertPage /> : <TemplatesPage />}</main>
+      <main>
+        <div hidden={tab !== 'convert'}><ConvertPage active={tab === 'convert'} /></div>
+        {tab === 'templates' && <TemplatesPage />}
+      </main>
     </div>
   );
 }

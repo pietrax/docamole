@@ -1,9 +1,9 @@
-import { access, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import JSZip from 'jszip';
 import { MdpressError } from './errors.js';
 import { builtinTemplatesDir, userTemplatesDir } from './paths.js';
-import { ID_RE, LOGO_FILE_RE, newId, parseTemplate, type Template } from './theme.js';
+import { ID_RE, newId, parseTemplate, type Template } from './theme.js';
 import { uniqueSlug } from './slug.js';
 
 export const TEMPLATE_FILE = 'template.json';
@@ -50,7 +50,7 @@ export function isSelfContainedSvg(data: Buffer): boolean {
   return true;
 }
 
-function assertLogo(data: Buffer, ext: 'png' | 'jpg' | 'svg'): void {
+export function assertLogo(data: Buffer, ext: 'png' | 'jpg' | 'svg'): void {
   if (!isImage(data, ext)) throw new MdpressError('errors.logoType', 'BAD_INPUT');
   if (ext === 'svg' && !isSelfContainedSvg(data)) throw new MdpressError('errors.logoExternal', 'BAD_INPUT');
   if (data.length > 2 * 1024 * 1024) throw new MdpressError('errors.logoTooLarge', 'BAD_INPUT');
@@ -68,16 +68,24 @@ export class Catalog {
   }
 
   async resolve(ref: string): Promise<CatalogEntry> {
+    // Neither slugs nor ids may contain '@'. A pin verifies the installed version.
+    const pin = /^([a-z0-9-]+)@([1-9]\d*)$/.exec(ref);
+    const key = pin?.[1] ?? ref;
     const all = await this.list();
-    const hit = all.find((e) => e.template.id === ref) ?? all.find((e) => e.template.slug === ref);
+    const hit = all.find((e) => e.template.id === key) ?? all.find((e) => e.template.slug === key);
     if (!hit) {
       throw new MdpressError('errors.templateNotFound', 'TEMPLATE_NOT_FOUND', { ref });
+    }
+    if (pin && String(hit.template.revision) !== pin[2]) {
+      throw new MdpressError('errors.templateRevision', 'TEMPLATE_NOT_FOUND', {
+        ref: key, required: pin[2], current: hit.template.revision,
+      });
     }
     return hit;
   }
 
   async create(input: Record<string, unknown>): Promise<CatalogEntry> {
-    const template = parseTemplate({ ...input, id: newId(), schemaVersion: 1 });
+    const template = parseTemplate({ ...input, id: newId(), schemaVersion: 1, revision: 1 });
     await this.assertSlugFree(template.slug);
     await this.assertDirFree(join(this.opts.userDir, template.slug));
     return this.write(template);
@@ -85,7 +93,9 @@ export class Catalog {
 
   async update(ref: string, input: Record<string, unknown>): Promise<CatalogEntry> {
     const current = await this.writable(ref);
-    const template = parseTemplate({ ...input, id: current.template.id, schemaVersion: 1 });
+    const template = parseTemplate({
+      ...input, id: current.template.id, schemaVersion: 1, revision: current.template.revision + 1,
+    });
     let targetDir = current.dir;
     if (template.slug !== current.template.slug) {
       await this.assertSlugFree(template.slug, template.id);
@@ -101,6 +111,7 @@ export class Catalog {
     const template = parseTemplate({
       ...source.template,
       id: newId(),
+      revision: 1,
       slug,
       name: name ?? `${source.template.name} (copy)`,
     });
@@ -126,20 +137,12 @@ export class Catalog {
       throw new MdpressError('errors.logoType', 'BAD_INPUT');
     }
     assertLogo(data, normalized);
-    const file = `logo.${normalized}`;
-    const filePath = join(entry.dir, file);
-    // Write the new logo first
-    await writeFile(filePath, data);
-    // Update the template with the new logo file
-    const updated = { ...entry.template, logo: { ...entry.template.logo, file } };
-    await this.write(updated, entry.dir);
-    // Remove old logo files (not the one just written)
-    for (const oldFile of await readdir(entry.dir)) {
-      if (LOGO_FILE_RE.test(oldFile) && oldFile !== file) {
-        await rm(join(entry.dir, oldFile));
-      }
-    }
-    return this.entry(updated, entry.dir, false);
+    const updated = parseTemplate({
+      ...entry.template,
+      revision: entry.template.revision + 1,
+      logo: { ...entry.template.logo, file: `logo.${normalized}` },
+    });
+    return this.replace(entry, updated, data);
   }
 
   async exportZip(ref: string): Promise<Buffer> {
@@ -152,7 +155,7 @@ export class Catalog {
     return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
   }
 
-  async importZip(data: Buffer): Promise<CatalogEntry> {
+  async importZip(data: Buffer, opts: { update?: boolean } = {}): Promise<CatalogEntry> {
     let zip: JSZip;
     try {
       zip = await JSZip.loadAsync(data);
@@ -175,8 +178,33 @@ export class Catalog {
       id: typeof input.id === 'string' && ID_RE.test(input.id) ? input.id : newId(),
     });
 
+    const logoFile = parsed.logo.file ? zip.file(prefix + parsed.logo.file) : null;
+    const logo = logoFile ? await logoFile.async('nodebuffer') : null;
+    if (logo && parsed.logo.file) {
+      assertLogo(logo, parsed.logo.file.slice('logo.'.length) as 'png' | 'jpg' | 'svg');
+    }
+
     const all = await this.list();
-    const id = all.some((e) => e.template.id === parsed.id) ? newId() : parsed.id;
+    if (opts.update) {
+      // Match the exact slug only. An imported id must never select an unrelated template.
+      const current = all.find((e) => e.template.slug === parsed.slug);
+      if (!current) throw new MdpressError('errors.templateNotFound', 'TEMPLATE_NOT_FOUND', { ref: parsed.slug });
+      if (current.builtin) throw new MdpressError('errors.templateReadonly', 'TEMPLATE_READONLY', { name: current.template.name });
+      if (parsed.logo.file && !logo) throw new MdpressError('errors.zipMissingLogo', 'BAD_INPUT');
+      if (parsed.revision < current.template.revision) {
+        throw new MdpressError('errors.templateOlder', 'BAD_INPUT', { current: current.template.revision, incoming: parsed.revision });
+      }
+      parsed.id = current.template.id;
+      if (parsed.revision === current.template.revision) {
+        if (JSON.stringify(parsed) === JSON.stringify(current.template) &&
+          (!logo || (current.logoPath && logo.equals(await readFile(current.logoPath))))) return current;
+        // Two separate catalogs (or pre-revision ZIPs) may start at the same revision.
+        parsed.revision++;
+      }
+      return this.replace(current, parsed, logo);
+    }
+    // Both namespaces are accepted as references. Never mask an existing slug with an imported id.
+    const id = all.some((e) => e.template.id === parsed.id || e.template.slug === parsed.id) ? newId() : parsed.id;
 
     // Collect taken slugs from the catalog and existing folder names
     let existingDirs: string[] = [];
@@ -185,14 +213,8 @@ export class Catalog {
     } catch {
       // ignore ENOENT
     }
-    const taken = [...all.map((e) => e.template.slug), ...existingDirs];
+    const taken = [...all.flatMap((e) => [e.template.slug, e.template.id]), ...existingDirs];
     const slug = uniqueSlug(parsed.slug, taken);
-    const logoFile = parsed.logo.file ? zip.file(prefix + parsed.logo.file) : null;
-
-    // Same checks as an uploaded logo: the zip may come from anyone
-    if (logoFile && parsed.logo.file) {
-      assertLogo(await logoFile.async('nodebuffer'), parsed.logo.file.slice('logo.'.length) as 'png' | 'jpg' | 'svg');
-    }
 
     const template: Template = {
       ...parsed,
@@ -202,11 +224,44 @@ export class Catalog {
     };
 
     const entry = await this.write(template);
-    if (logoFile && template.logo.file) {
-      await writeFile(join(entry.dir, template.logo.file), await logoFile.async('nodebuffer'));
+    if (logo && template.logo.file) {
+      await writeFile(join(entry.dir, template.logo.file), logo);
       return this.entry(template, entry.dir, false);
     }
     return entry;
+  }
+
+  /** Stage and replace only mdpress assets. Keep other files and restore the old assets on I/O errors. */
+  private async replace(current: CatalogEntry, template: Template, logo: Buffer | null): Promise<CatalogEntry> {
+    const { dir } = current;
+    const stage = await mkdtemp(join(dir, '.mdpress-update-'));
+    const backup: string[] = [];
+    const installed: string[] = [];
+    try {
+      await writeFile(join(stage, TEMPLATE_FILE), JSON.stringify(template, null, 2) + '\n');
+      if (template.logo.file && logo) await writeFile(join(stage, template.logo.file), logo);
+      const assets = new Set([template.logo.file, current.template.logo.file, TEMPLATE_FILE]);
+      for (const file of assets) {
+        if (!file) continue;
+        const path = join(dir, file);
+        if (await exists(path)) {
+          if (!(await lstat(path)).isFile()) throw new MdpressError('errors.zipInvalid', 'BAD_INPUT');
+          await rename(path, join(stage, 'old-' + file));
+          backup.push(file);
+        }
+        if (file === TEMPLATE_FILE || file === template.logo.file) {
+          await rename(join(stage, file), path);
+          installed.push(file);
+        }
+      }
+    } catch (err) {
+      for (const file of installed) await rm(join(dir, file), { force: true });
+      for (const file of backup) await rename(join(stage, 'old-' + file), join(dir, file));
+      await rm(stage, { recursive: true, force: true });
+      throw err;
+    }
+    await rm(stage, { recursive: true, force: true });
+    return this.entry(template, dir, false);
   }
 
   protected async write(template: Template, dir = join(this.opts.userDir, template.slug)): Promise<CatalogEntry> {
@@ -230,7 +285,7 @@ export class Catalog {
 
   private async assertSlugFree(slug: string, exceptId?: string): Promise<void> {
     const all = await this.list();
-    if (all.some((e) => e.template.slug === slug && e.template.id !== exceptId)) {
+    if (all.some((e) => (e.template.slug === slug || e.template.id === slug) && e.template.id !== exceptId)) {
       throw new MdpressError('errors.slugTaken', 'SLUG_TAKEN', { slug });
     }
   }
@@ -245,7 +300,9 @@ export class Catalog {
   private async loadDir(root: string, builtin: boolean): Promise<CatalogEntry[]> {
     let names: string[];
     try {
-      names = await readdir(root);
+      names = (await readdir(root, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+        .map((entry) => entry.name);
     } catch {
       return [];
     }
@@ -255,7 +312,12 @@ export class Catalog {
       const file = join(dir, TEMPLATE_FILE);
       if (!(await exists(file))) continue;
       try {
+        if (!(await lstat(file)).isFile()) continue;
         const template = parseTemplate(JSON.parse(await readFile(file, 'utf8')));
+        if (template.logo.file) {
+          const logo = join(dir, template.logo.file);
+          if (await exists(logo) && !(await lstat(logo)).isFile()) continue;
+        }
         entries.push(await this.entry(template, dir, builtin));
       } catch (err) {
         process.emitWarning(`mdpress: skipped template in ${dir}: ${(err as Error).message}`);

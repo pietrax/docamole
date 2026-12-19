@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "id": "fleet001",
+  "slug": "fleet",
+  "name": "Fleet operations",
+  "description": "A single-page dispatch brief with a numbered reference and audience label.",
+  "language": "en",
+  "page": { "size": "A4", "orientation": "portrait", "margins": { "top": 30, "bottom": 24, "left": 22, "right": 22 } },
+  "colors": { "text": "#1d3142", "heading": "#10334a", "accent": "#009983", "muted": "#456173" },
+  "fonts": { "body": "Arial", "heading": "Arial", "mono": "Menlo", "size": 12 },
+  "header": {
+    "left": { "type": "logo" },
+    "center": { "type": "empty" },
+    "right": { "type": "text", "value": "{client}" },
+    "rule": true,
+    "bold": true,
+    "textSize": 10
+  },
+  "footer": {
+    "left": { "type": "text", "value": "{protocol}" },
+    "center": { "type": "text", "value": "{classification}" },
+    "right": { "type": "text", "value": "{page} / {pages}" },
+    "rule": true,
+    "textSize": 9
+  },
+  "logo": { "file": "logo.svg", "height": 8 },
+  "cover": { "enabled": false, "showLogo": true, "fields": ["title", "subtitle"] },
+  "blocks": { "tableStriped": true, "quoteBar": true }
+}

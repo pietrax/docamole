@@ -30,7 +30,17 @@
     "internal": "Internal server error",
     "hostNotAllowed": "Host not allowed",
     "headerMissing": "Missing x-mdpress header",
-    "notFound": "Not found"
+    "notFound": "Not found",
+    "templateOlder": "Cannot replace revision {current} with older revision {incoming}.",
+    "templateSync": "Cannot sync {dir}. Check the Git remote, local changes, template files and fast-forward history.",
+    "zipMissingLogo": "The template update is missing its declared logo.",
+    "templateRevision": "Template {ref} requires revision {required}. The installed revision is {current}.",
+    "variablesInvalid": "In “variables”, map each name to text, a number or a boolean. Check {field}.",
+    "offlineImage": "Offline rendering only accepts local PNG or JPEG files inside the source folder. Check {src}.",
+    "offlineRaw": "Remove raw markup (such as HTML or Typst) before rendering offline.",
+    "offlineMermaid": "Choose either --offline or --mermaid. For offline diagrams, embed a local PNG.",
+    "mermaidMissing": "Install @mermaid-js/mermaid-cli (mmdc) or omit --mermaid.",
+    "mermaidFailed": "Cannot render Mermaid diagram {index}. {details}"
   },
   "validation": {
     "notObject": "the template must be a JSON object",
@@ -85,7 +95,7 @@
     },
     "render": {
       "description": "Lay out a Markdown file",
-      "template": "template id or slug",
+      "template": "template id or slug, optionally pinned with @revision",
       "format": "pdf, docx or pdf,docx",
       "output": "output file or folder (with a trailing /)",
       "toc": "include the table of contents",
@@ -95,7 +105,9 @@
       "debug": "keep the work directory",
       "written": "✓ {path}",
       "warning": "⚠ {message}",
-      "workDir": "Work directory: {dir}"
+      "workDir": "Work directory: {dir}",
+      "offline": "block remote resources and raw markup",
+      "mermaid": "render trusted Mermaid blocks with local mmdc"
     },
     "templates": {
       "description": "Manage the template catalog",
@@ -115,20 +127,25 @@
       "exported": "✓ {path}",
       "deleted": "✓ deleted {ref}",
       "defaultReset": "The deleted template was the default: the default is back to standard.",
-      "defaultSet": "✓ default template: {slug} ({id})"
+      "defaultSet": "✓ default template: {slug} ({id})",
+      "update": "update an existing user template with the same slug",
+      "sync": "Fast-forward the shared Git template catalog",
+      "synced": "✓ {dir} at {commit}"
     },
     "serve": {
       "description": "Start the local web interface",
       "port": "port",
       "noOpen": "do not open the browser",
-      "listening": "mdpress is listening on {url} (Ctrl+C to quit)"
+      "listening": "mdpress is listening on {url} (Ctrl+C to quit)",
+      "offline": "enforce offline rendering in the web interface"
     },
     "doctor": {
       "description": "Check pandoc and typst",
       "found": "{mark} {name} {version} (requires ≥ {min})",
       "notFound": "{mark} {name} not found (requires ≥ {min})",
       "install": "Install the dependencies with: brew install pandoc typst"
-    }
+    },
+    "mcp": "Start the local MCP server on stdio"
   },
   "web": {
     "nav": {
@@ -162,14 +179,18 @@
       "options": "3. Options",
       "includeToc": "Include table of contents",
       "cover": "Cover",
-      "coverAuto": "As per template",
+      "coverAuto": "Automatic (document or template)",
       "coverOn": "Yes",
       "coverOff": "No",
       "downloadPdf": "Download PDF",
       "downloadDocx": "Download DOCX",
       "updatingPreview": "Updating preview…",
       "previewEmpty": "The PDF preview will appear here.",
-      "previewTitle": "PDF preview"
+      "previewTitle": "PDF preview",
+      "defaultUnavailable": "Default template {ref} is unavailable. Select an installed template to continue.",
+      "offline": "Offline mode",
+      "offlineHint": "Pasted text can include links. Use the CLI for local images.",
+      "onlineHint": "Use trusted documents only. Previewing a document can retrieve external images."
     },
     "catalog": {
       "newPlaceholder": "Name of the new template",
@@ -183,7 +204,11 @@
       "delete": "Delete",
       "copyPrompt": "Name of the copy",
       "copyDefaultName": "{name} (copy)",
-      "deleteConfirm": "Delete the template \"{name}\"?"
+      "deleteConfirm": "Delete the template \"{name}\"?",
+      "update": "Update from .zip",
+      "confirmUpdate": "Apply {file} to the existing template with the matching slug? This replaces its style and logo.",
+      "makeDefault": "Set as default",
+      "default": "Default"
     },
     "editor": {
       "back": "← Catalogue",
@@ -248,7 +273,8 @@
       "codeBackground": "Code block background",
       "previewTitle": "Preview",
       "previewHint": "PDF preview. The DOCX uses the same colors and fonts as Word styles.",
-      "generatingPreview": "Generating preview…"
+      "generatingPreview": "Generating preview…",
+      "variables": "For custom fields, define variables in the Markdown front matter and use names like {client} or {protocol} here."
     },
     "fields": {
       "slotEmpty": "Empty",

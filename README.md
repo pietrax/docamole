@@ -26,7 +26,7 @@ docamole render brief.md -t report -f pdf,docx --offline
 
 The CLI runs on Windows, Linux and macOS. The [release archives](https://github.com/pietrax/docamole/releases/tag/v1.2.0) include the built app, its JavaScript packages, the web editor and examples. Keep the extracted folder together. There is no npm install step for these downloads.
 
-You need [Node.js](https://nodejs.org/en/download) 22.12+, [Pandoc](https://pandoc.org/installing.html) 3.1.2+ and [Typst](https://github.com/typst/typst/releases) 0.12+ on PATH for both output formats. Install the same fonts on each machine for consistent pagination. When a bundled template uses Helvetica Neue, Menlo or Georgia and that font is missing, Docamole tries local substitutes for the PDF.
+You need [Node.js](https://nodejs.org/en/download) 24+, [Pandoc](https://pandoc.org/installing.html) 3.1.2+ and [Typst](https://github.com/typst/typst/releases) 0.12+ on PATH for both output formats. Install the same fonts on each machine for consistent pagination. When a bundled template uses Helvetica Neue, Menlo or Georgia and that font is missing, Docamole tries local substitutes for the PDF.
 
 ### Windows (PowerShell or Command Prompt)
 

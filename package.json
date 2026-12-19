@@ -10,7 +10,7 @@
     "mdpress": "bin/mdpress.js"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=24"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && vite build",

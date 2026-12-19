@@ -1,8 +1,8 @@
 class Docamole < Formula
   desc "Turn Markdown into branded PDF and editable Word documents"
   homepage "https://github.com/pietrax/docamole"
-  url "https://github.com/pietrax/docamole.git", tag: "v1.2.0"
-  version "1.2.0"
+  url "https://github.com/pietrax/docamole.git", tag: "v2.0.0"
+  version "2.0.0"
   license "MIT"
   head "https://github.com/pietrax/docamole.git", branch: "main"
 

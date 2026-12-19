@@ -29,7 +29,7 @@ mkdir .claude/skills/docamole && cp -R "$DOCAMOLE_DIR/skills/docamole/." .claude
 Choose the destination for your client and replace the example path with the extracted installation folder.
 
 ```powershell
-$docamoleDir = 'C:\Tools\docamole-1.2.0'
+$docamoleDir = 'C:\Tools\docamole-2.0.0'
 $dest = '.agents\skills\docamole'  # For Claude Code, use '.claude\skills\docamole'
 if (Test-Path -LiteralPath $dest) { throw 'Skill already installed' }
 New-Item -ItemType Directory -Path $dest -ErrorAction Stop | Out-Null

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import mascot from '../../../assets/brand/docamole.png';
 import { api, type RenderBody, type TemplateSummary } from '../api';
 import { useI18n } from '../i18n';
 import { matchesRef, override, type OptionMode } from '../preferences';
@@ -110,8 +111,8 @@ export function ConvertPage({ active }: { active: boolean }) {
 
   return (
     <div className="split">
-      <section className="panel">
-        <h2>{tr('web.convert.document')}</h2>
+      <section className="panel convert">
+        <h2><label htmlFor="markdown">{tr('web.convert.document')}</label></h2>
         <div
           className={`dropzone${dragging ? ' dragging' : ''}`}
           onDragOver={(e) => {
@@ -133,7 +134,7 @@ export function ConvertPage({ active }: { active: boolean }) {
               <input
                 type="file"
                 accept=".md,.markdown,text/markdown"
-                hidden
+                className="file-input"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) void loadFile(file);
@@ -141,7 +142,7 @@ export function ConvertPage({ active }: { active: boolean }) {
               />
             </label>
           </p>
-          <textarea value={markdown} onChange={(e) => setMarkdown(e.target.value)} placeholder={tr('web.convert.pastePlaceholder')} rows={10} />
+          <textarea id="markdown" value={markdown} onChange={(e) => setMarkdown(e.target.value)} placeholder={tr('web.convert.pastePlaceholder')} rows={6} />
           <p className="hint">{tr('web.convert.relativeImagesHint')}</p>
         </div>
 
@@ -162,22 +163,24 @@ export function ConvertPage({ active }: { active: boolean }) {
             onChange={(e) => setOffline(e.target.checked)} /> {tr('web.convert.offline')}
         </label>
         <p className="hint">{tr(offlineRequired || offline ? 'web.convert.offlineHint' : 'web.convert.onlineHint')}</p>
-        <label className="field">
-          <span className="label">{tr('web.convert.includeToc')}</span>
-          <select value={toc} onChange={(e) => setToc(e.target.value as OptionMode)}>
-            <option value="auto">{tr('web.convert.coverAuto')}</option>
-            <option value="on">{tr('web.convert.coverOn')}</option>
-            <option value="off">{tr('web.convert.coverOff')}</option>
-          </select>
-        </label>
-        <label className="field">
-          <span className="label">{tr('web.convert.cover')}</span>
-          <select value={cover} onChange={(e) => setCover(e.target.value as OptionMode)}>
-            <option value="auto">{tr('web.convert.coverAuto')}</option>
-            <option value="on">{tr('web.convert.coverOn')}</option>
-            <option value="off">{tr('web.convert.coverOff')}</option>
-          </select>
-        </label>
+        <div className="row">
+          <label className="field">
+            <span className="label">{tr('web.convert.includeToc')}</span>
+            <select value={toc} onChange={(e) => setToc(e.target.value as OptionMode)}>
+              <option value="auto">{tr('web.convert.coverAuto')}</option>
+              <option value="on">{tr('web.convert.coverOn')}</option>
+              <option value="off">{tr('web.convert.coverOff')}</option>
+            </select>
+          </label>
+          <label className="field">
+            <span className="label">{tr('web.convert.cover')}</span>
+            <select value={cover} onChange={(e) => setCover(e.target.value as OptionMode)}>
+              <option value="auto">{tr('web.convert.coverAuto')}</option>
+              <option value="on">{tr('web.convert.coverOn')}</option>
+              <option value="off">{tr('web.convert.coverOff')}</option>
+            </select>
+          </label>
+        </div>
 
         <div className="actions">
           <button className="primary" disabled={!ready || !templateRef || !markdown.trim()} onClick={() => void download('pdf')}>
@@ -187,7 +190,7 @@ export function ConvertPage({ active }: { active: boolean }) {
             {tr('web.convert.downloadDocx')}
           </button>
         </div>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         {warnings.map((w) => (
           <p key={w} className="warning">
             ⚠ {w}
@@ -196,8 +199,18 @@ export function ConvertPage({ active }: { active: boolean }) {
       </section>
 
       <section className="preview">
-        {busy && <div className="busy">{tr('web.convert.updatingPreview')}</div>}
-        {previewUrl ? <iframe title={tr('web.convert.previewTitle')} src={previewUrl} /> : <p className="empty">{tr('web.convert.previewEmpty')}</p>}
+        <div className="preview-bar">
+          <h2>{tr('web.convert.previewTitle')}</h2>
+          {busy && <span className="busy" role="status">{tr('web.convert.updatingPreview')}</span>}
+        </div>
+        {previewUrl ? (
+          <iframe title={tr('web.convert.previewTitle')} src={previewUrl} />
+        ) : (
+          <div className="empty">
+            <img src={mascot} width="120" height="120" alt="" />
+            <p>{tr('web.convert.previewEmpty')}</p>
+          </div>
+        )}
       </section>
     </div>
   );

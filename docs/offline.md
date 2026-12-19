@@ -1,9 +1,9 @@
 # Offline rendering
 
-Use `--offline` to render a document without fetching remote images. Install mdpress, Pandoc, Typst and the required fonts locally first.
+Use `--offline` to render a document without fetching remote images. Install Docamole, Pandoc, Typst and the required fonts locally first.
 
 ```sh
-mdpress render report.md --offline -t report -f pdf,docx
+docamole render report.md --offline -t report -f pdf,docx
 ```
 
 For example, save this as `report.md` and place a PNG chart at `charts/q4.png`, relative to the Markdown file.
@@ -26,7 +26,7 @@ Report for {{client}}.
 
 The chart is embedded. The methodology link stays clickable. Rendering does not open it. To verify the restriction, change the image target to `https://example.invalid/chart.png` and run the same command with a fresh output name. The command should fail before producing output.
 
-Start the web interface with `mdpress serve --offline` to enforce the policy for the whole session, including previews of your Markdown. Individual requests cannot turn it off.
+Start the web interface with `docamole serve --offline` to enforce the policy for the whole session, including previews of your Markdown. Individual requests cannot turn it off.
 
 ## What the policy allows
 
@@ -44,7 +44,7 @@ The MCP server always uses offline rendering.
 
 ## How it works
 
-Pandoc parses Markdown once with [its sandbox enabled](https://pandoc.org/MANUAL.html#option--sandbox). mdpress inspects the parsed document, validates local image files and stages copies in a private folder. The writer consumes that checked JSON document with the sandbox enabled again. Only the title, subtitle, author and date pass through as Pandoc metadata. mdpress handles the cover, table of contents and custom variables separately. Source metadata cannot select templates or include other files.
+Pandoc parses Markdown once with [its sandbox enabled](https://pandoc.org/MANUAL.html#option--sandbox). Docamole inspects the parsed document, validates local image files and stages copies in a private folder. The writer consumes that checked JSON document with the sandbox enabled again. Only the title, subtitle, author and date pass through as Pandoc metadata. Docamole handles the cover, table of contents and custom variables separately. Source metadata cannot select templates or include other files.
 
 The DOCX filter loads the staged images and cover logo directly into Pandoc’s media bag. Typst compiles with its project root set to the temporary folder.
 

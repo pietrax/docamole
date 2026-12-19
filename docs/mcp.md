@@ -1,13 +1,28 @@
-# Use mdpress from an AI assistant
+# Use Docamole from an AI assistant
 
 Give an assistant two tools to discover installed templates and turn an existing
-Markdown file into new PDF and Word documents. The client starts `mdpress mcp`
+Markdown file into new PDF and Word documents. The client starts `docamole mcp`
 over standard input and output. It does not need a web server, port or API key.
 
-Run `mdpress doctor` in the same environment first. Keep Node.js, Pandoc
+Run `docamole doctor` in the same environment first. Keep Node.js, Pandoc
 and Typst on the client's PATH. When using a source checkout, build once with
-`npm run build` and run `node` with the absolute path to `bin/mdpress.js` and
+`npm run build` and run `node` with the absolute path to `bin/docamole.js` and
 `mcp` as separate arguments.
+
+## Upgrading from mdpress
+
+You can keep your existing `mdpress mcp` command and tool permissions.
+If you moved the app, update any absolute paths in your client. The
+launcher determines the server identity and the two tools shown to the client.
+
+| Launcher | Server | Tools |
+| --- | --- | --- |
+| `docamole mcp` or `node bin/docamole.js mcp` | `docamole` | `docamole_list_templates`, `docamole_render` |
+| `mdpress mcp` or `node bin/mdpress.js mcp` | `mdpress` | `mdpress_list_templates`, `mdpress_render` |
+
+Both launchers accept calls with either prefix. To switch, update the existing
+registration, review client permissions for the new tool names and restart the
+client. Register the server once to avoid duplicate tools.
 
 ## Connect a client
 
@@ -17,8 +32,8 @@ In a trusted project, add this table to `.codex/config.toml`. Replace the
 example working directory with the absolute path to your project.
 
 ```toml
-[mcp_servers.mdpress]
-command = "mdpress"
+[mcp_servers.docamole]
+command = "docamole"
 args = ["mcp"]
 cwd = "/path/to/project"
 ```
@@ -28,14 +43,14 @@ entry point with Node.js. This also works for an extracted release. Replace
 both paths with the actual installation and project directories.
 
 ```toml
-[mcp_servers.mdpress]
+[mcp_servers.docamole]
 command = "node"
-args = ["C:/Tools/mdpress/bin/mdpress.js", "mcp"]
+args = ["C:/Tools/docamole/bin/docamole.js", "mcp"]
 cwd = "C:/Work/Review"
 ```
 
 For a user-wide setup that follows the client's working directory instead,
-run `codex mcp add mdpress -- mdpress mcp`. See the
+run `codex mcp add docamole -- docamole mcp`. See the
 [Codex MCP configuration guide](https://developers.openai.com/codex/mcp/).
 
 ### Claude Code
@@ -44,13 +59,13 @@ Run the following command at the project root. The default local scope keeps
 this registration private to your account in this project.
 
 ```sh
-claude mcp add --env MDPRESS_MCP_ROOT="$PWD" --transport stdio mdpress -- mdpress mcp
+claude mcp add --env DOCAMOLE_MCP_ROOT="$PWD" --transport stdio docamole -- docamole mcp
 ```
 
-For a Windows release in `C:\Tools\mdpress`, use PowerShell.
+For a Windows release in `C:\Tools\docamole`, use PowerShell.
 
 ```powershell
-claude mcp add --env "MDPRESS_MCP_ROOT=$PWD" --transport stdio mdpress -- node "C:\Tools\mdpress\bin\mdpress.js" mcp
+claude mcp add --env "DOCAMOLE_MCP_ROOT=$PWD" --transport stdio docamole -- node "C:\Tools\docamole\bin\docamole.js" mcp
 ```
 
 See the [Claude Code MCP guide](https://code.claude.com/docs/en/mcp).
@@ -58,15 +73,15 @@ See the [Claude Code MCP guide](https://code.claude.com/docs/en/mcp).
 ## Try a review workflow
 
 Save the [document variables example](variables.md) as `review.md` in the
-project. Start a new assistant session and ask:
+project. Try this in a new assistant session.
 
-> List the mdpress templates. Render review.md with the current technical
+> List the Docamole templates. Render review.md with the current technical
 > template pinned to its revision, in both PDF and Word. Use review-v1 as the
 > output base name and tell me where to find the files and any warnings.
 
-1. `mdpress_list_templates` accepts `{}`. Its result includes the default and
+1. `docamole_list_templates` accepts `{}`. Its result includes the default and
    the available slugs, IDs, revisions, names, descriptions and languages.
-2. `mdpress_render` accepts an object like this when Technical is at revision 1.
+2. `docamole_render` accepts an object like this when Technical is at revision 1.
 
 ```json
 {
@@ -94,8 +109,8 @@ the new template before updating the pin.
 
 ## Boundaries
 
-- The document root is `MDPRESS_MCP_ROOT` when set. Otherwise it is the server
-  process's working directory. Pick a trusted project and keep it stable during
+- The server uses `DOCAMOLE_MCP_ROOT` first, then `MDPRESS_MCP_ROOT` for
+  compatibility, then its working directory. Pick a trusted project and keep it stable during
   rendering. The client cannot change this root through tool arguments.
 - Use project-relative paths such as `reports/monthly.md`. The server accepts
   either slash direction and returns forward slashes on every platform.

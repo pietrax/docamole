@@ -13,11 +13,13 @@ import { packageRoot } from '../core/paths.js';
 import { localizeWarning, renderFile } from '../core/render.js';
 
 export interface CliIO {
+  isTTY?: boolean;
   out(line: string): void;
   err(line: string): void;
 }
 
 export const stdio: CliIO = {
+  isTTY: process.stdout.isTTY === true,
   out: (line) => process.stdout.write(line + '\n'),
   err: (line) => process.stderr.write(line + '\n'),
 };
@@ -59,7 +61,7 @@ const PARSE_ERRORS: Record<string, string> = {
 
 function buildProgram(io: CliIO, state: State, catalog: Catalog, lang: Language): Command {
   const tr = (key: string, params?: Params) => t(key, params, lang);
-  const program = new Command('mdpress')
+  const program = new Command('docamole')
     .description(tr('cli.description'))
     .option('--lang <lang>', tr('cli.options.lang'))
     .version(version, '-V, --version', tr('cli.options.version'))
@@ -100,6 +102,7 @@ function buildProgram(io: CliIO, state: State, catalog: Catalog, lang: Language)
       for (const w of result.warnings) io.err(tr('cli.render.warning', { message: localizeWarning(w, lang) }));
       for (const p of result.outputs) io.out(tr('cli.render.written', { path: p }));
       for (const d of result.workDirs) io.out(tr('cli.render.workDir', { dir: d }));
+      if (io.isTTY) io.out(tr(result.outputs.length === 1 ? 'cli.render.ready' : 'cli.render.readyMany'));
     });
 
   const templates = program.command('templates').description(tr('cli.templates.description'));

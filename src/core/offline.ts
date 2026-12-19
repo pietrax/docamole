@@ -73,7 +73,7 @@ export async function prepareOffline(markdown: string, baseDir: string, workDir:
     input: markdown,
   });
   const doc = JSON.parse(stdout.toString('utf8')) as { meta: Record<string, unknown> };
-  // Only mdpress's display fields reach the writer. Configuration and template
+  // Only Docamole's display fields reach the writer. Configuration and template
   // directives in the source cannot select a resource or an include.
   const fields = new Set(['title', 'subtitle', 'author', 'date']);
   doc.meta = Object.fromEntries(Object.entries(doc.meta).filter(([name]) => fields.has(name)));

@@ -12,21 +12,25 @@ const [folder, option, ...rest] = process.argv.slice(2);
 assert(folder && (!option || option === '--mermaid') && !rest.length,
   'Usage: node scripts/smoke-platform.mjs <extracted-app> [--mermaid]');
 const app = resolve(folder);
-const entry = join(app, 'bin', 'mdpress.js');
+const entry = join(app, 'bin', 'docamole.js');
 const fleet = join(app, 'examples', 'fleet');
-const JSZip = createRequire(entry)('jszip'); // Runtime dependency shipped with mdpress.
+const JSZip = createRequire(entry)('jszip'); // Runtime dependency shipped with Docamole.
 const run = promisify(execFile);
-const root = await mkdtemp(join(tmpdir(), 'mdpress smoke '));
-const env = {
-  ...process.env,
-  MDPRESS_HOME: join(root, 'config home'),
-  MDPRESS_TEMPLATES_DIR: join(root, 'team templates'),
-  MDPRESS_MCP_ROOT: root,
-  TMPDIR: root, TMP: root, TEMP: root,
-};
+const root = await mkdtemp(join(tmpdir(), 'docamole smoke '));
+// Exercise the mdpress fallback without inheriting the caller's own catalog.
+const inherited = Object.fromEntries(Object.entries(process.env)
+  .filter(([name]) => !/^(?:DOCAMOLE|MDPRESS)_/i.test(name)));
 
-async function cli(args, input = '') {
-  const task = run(process.execPath, [entry, '--lang', 'en', ...args], {
+async function cli(args, input = '', command = 'docamole') {
+  const prefix = command.toUpperCase();
+  const env = {
+    ...inherited,
+    [prefix + '_HOME']: join(root, 'config home'),
+    [prefix + '_TEMPLATES_DIR']: join(root, 'team templates'),
+    [prefix + '_MCP_ROOT']: root,
+    TMPDIR: root, TMP: root, TEMP: root,
+  };
+  const task = run(process.execPath, [join(app, 'bin', command + '.js'), '--lang', 'en', ...args], {
     cwd: root, env, timeout: 150_000, windowsHide: true,
   });
   task.child.stdin.end(input);
@@ -57,30 +61,31 @@ async function checkPair(stem, chart) {
   console.log('Verified PDF and DOCX:', stem);
 }
 
-async function checkMcp(file, chart) {
+async function checkMcp(file, chart, command) {
+  const output = command + ' MCP output';
   const call = (id, method, params = {}) => ({ jsonrpc: '2.0', id, method, params });
   const messages = [
     call(1, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'smoke', version: '1' } }),
     call(undefined, 'notifications/initialized'),
     call(2, 'tools/list'),
-    call(3, 'tools/call', { name: 'mdpress_list_templates' }),
-    call(4, 'tools/call', { name: 'mdpress_render', arguments: {
-      file, template: 'fleet@1', formats: ['pdf', 'docx'], output: 'MCP output',
+    call(3, 'tools/call', { name: command + '_list_templates' }),
+    call(4, 'tools/call', { name: command + '_render', arguments: {
+      file, template: 'fleet@1', formats: ['pdf', 'docx'], output,
     } }),
   ];
-  const stdout = await cli(['mcp'], messages.map((m) => JSON.stringify(m) + '\n').join(''));
+  const stdout = await cli(['mcp'], messages.map((m) => JSON.stringify(m) + '\n').join(''), command);
   const replies = stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line));
   assert.deepEqual(replies.map((r) => r.id).sort(), [1, 2, 3, 4]);
   const results = new Map(replies.map((r) => {
     assert(r.jsonrpc === '2.0' && r.result && !r.error && !r.result.isError, JSON.stringify(r));
     return [r.id, r.result];
   }));
-  assert.equal(results.get(1).serverInfo.name, 'mdpress');
+  assert.equal(results.get(1).serverInfo.name, command);
   const names = results.get(2).tools.map((t) => t.name);
-  assert(names.includes('mdpress_list_templates') && names.includes('mdpress_render'));
+  assert.deepEqual(names.sort(), [command + '_list_templates', command + '_render']);
   assert(results.get(3).structuredContent.templates.some((t) => t.slug === 'fleet' && t.revision === 1 && !t.builtin));
-  assert.deepEqual(results.get(4).structuredContent.outputs, ['MCP output.pdf', 'MCP output.docx']);
-  await checkPair('MCP output', chart);
+  assert.deepEqual(results.get(4).structuredContent.outputs, [output + '.pdf', output + '.docx']);
+  await checkPair(output, chart);
 }
 
 try {
@@ -104,7 +109,8 @@ try {
     await cli(['render', file, '-t', 'fleet@1', '-f', 'pdf,docx', '-o', stem, ...(mode === 'offline' ? ['--offline'] : [])]);
     await checkPair(stem, chart);
   }
-  await checkMcp(file, chart);
+  await checkMcp(file, chart, 'docamole');
+  await checkMcp(file, chart, 'mdpress');
 
   if (option === '--mermaid') {
     await writeFile(join(root, 'simple chart.md'), '# Dispatch\n\n```mermaid\nflowchart LR\n  A[Check] --> B[Ready]\n```\n');

@@ -15,7 +15,7 @@ import { isWindowsDeviceName } from './windows.js';
 export async function syncTemplates(dir: string): Promise<{ dir: string; commit: string }> {
   const fail = () => new MdpressError('errors.templateSync', 'BAD_INPUT', { dir });
   // Keep Git hooks disabled without relying on a platform-specific null device.
-  const hooks = await mkdtemp(join(tmpdir(), 'mdpress-hooks-'));
+  const hooks = await mkdtemp(join(tmpdir(), 'docamole-hooks-'));
   async function git(...args: string[]) {
     const result = await run('git', [
       '-c', 'core.hooksPath=' + hooks.split(sep).join('/'), '-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', ...args,

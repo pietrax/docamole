@@ -242,10 +242,10 @@ export class Catalog {
     return entry;
   }
 
-  /** Stage and replace only mdpress assets. Keep other files and restore the old assets on I/O errors. */
+  /** Stage and replace only Docamole assets. Keep other files and restore the old assets on I/O errors. */
   private async replace(current: CatalogEntry, template: Template, logo: Buffer | null): Promise<CatalogEntry> {
     const { dir } = current;
-    const stage = await mkdtemp(join(dir, '.mdpress-update-'));
+    const stage = await mkdtemp(join(dir, '.docamole-update-'));
     const backup: string[] = [];
     const installed: string[] = [];
     try {
@@ -334,7 +334,7 @@ export class Catalog {
         }
         entries.push(await this.entry(template, dir, builtin));
       } catch (err) {
-        process.emitWarning(`mdpress: skipped template in ${dir}: ${(err as Error).message}`);
+        process.emitWarning(`docamole: skipped template in ${dir}: ${(err as Error).message}`);
       }
     }
     return entries.sort((a, b) => a.template.name.localeCompare(b.template.name));

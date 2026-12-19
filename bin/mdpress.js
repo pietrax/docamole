@@ -1,2 +1,4 @@
 #!/usr/bin/env node
-import '../dist/cli/index.js';
+// Preserve the original MCP identity for clients configured before Docamole.
+process.env.DOCAMOLE_LEGACY_CLI = '1';
+await import('../dist/cli/index.js');

@@ -153,7 +153,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
 
       <div className="split">
         <fieldset className="panel form" disabled={readOnly}>
-          <datalist id="mdpress-fonts">
+          <datalist id="docamole-fonts">
             {fonts.map((f) => (
               <option key={f} value={f} />
             ))}
@@ -217,7 +217,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
           <div className="row">
             {FONTS.map((key) => (
               <Field key={key} label={tr(`web.editor.fontNames.${key}`)} error={err(`fonts.${key}`)}>
-                <input list="mdpress-fonts" value={tpl.fonts[key]} onChange={(e) => update((d) => { d.fonts[key] = e.target.value; })} />
+                <input list="docamole-fonts" value={tpl.fonts[key]} onChange={(e) => update((d) => { d.fonts[key] = e.target.value; })} />
               </Field>
             ))}
             <Field label={tr('web.editor.fontSize')} error={err('fonts.size')}>
@@ -234,7 +234,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/svg+xml"
-                hidden
+                className="file-input"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) void uploadLogo(file);
@@ -292,7 +292,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
 
         <section className="preview">
           {previewUrl ? <iframe title={tr('web.editor.previewTitle')} src={previewUrl} /> : <p className="empty">{tr('web.editor.generatingPreview')}</p>}
-          <p className="hint" style={{ padding: '0 12px' }}>
+          <p className="hint">
             {tr('web.editor.previewHint')}
           </p>
         </section>

@@ -11,17 +11,17 @@ import { hasTools, makePng, SVG_LOGO, tempDir } from './helpers.js';
 let app: FastifyInstance;
 const H = { 'x-mdpress': '1' };
 
-const savedHome = process.env.MDPRESS_HOME;
+const savedHome = process.env.DOCAMOLE_HOME;
 
 beforeEach(async () => {
-  process.env.MDPRESS_HOME = await tempDir();
+  process.env.DOCAMOLE_HOME = await tempDir();
   const catalog = new Catalog({ builtinDir: builtinTemplatesDir, userDir: join(await tempDir(), 'templates') });
   app = await buildServer({ catalog, language: 'en' });
 });
 
 afterEach(() => {
-  if (savedHome === undefined) delete process.env.MDPRESS_HOME;
-  else process.env.MDPRESS_HOME = savedHome;
+  if (savedHome === undefined) delete process.env.DOCAMOLE_HOME;
+  else process.env.DOCAMOLE_HOME = savedHome;
 });
 
 describe('protections', () => {
@@ -29,9 +29,19 @@ describe('protections', () => {
     const r = await app.inject({ method: 'GET', url: '/api/templates', headers: { host: 'evil.example:4321' } });
     expect(r.statusCode).toBe(403);
   });
-  it('rejects non-GET requests without x-mdpress', async () => {
+  it('rejects non-GET requests without the client marker', async () => {
     const r = await app.inject({ method: 'POST', url: '/api/templates', payload: { slug: 'a', name: 'A' } });
     expect(r.statusCode).toBe(403);
+  });
+  it('accepts Docamole headers and rejects an invalid marker even with a legacy header', async () => {
+    const request = (marker: string) => app.inject({
+      method: 'POST', url: '/api/render', payload: {},
+      headers: { ...H, 'x-docamole': marker, 'x-mdpress-lang': 'en', 'x-docamole-lang': 'it' },
+    });
+    const ok = await request('1');
+    expect(ok.statusCode).toBe(400);
+    expect(ok.json().error).toBe(t('errors.markdownMissing', {}, 'it'));
+    expect((await request('0')).statusCode).toBe(403);
   });
 });
 
@@ -139,16 +149,16 @@ describe.runIf(hasTools)('rendering via API', () => {
     expect(r.rawPayload.subarray(0, 4).toString()).toBe('%PDF');
   });
 
-  it('renders DOCX with file name and warnings', async () => {
+  it.each(['x-docamole', 'x-mdpress'])('renders DOCX with file name and %s warnings', async (marker) => {
     const r = await app.inject({
       method: 'POST',
       url: '/api/render',
-      headers: H,
+      headers: { [marker]: '1' },
       payload: { markdown: '# Hello\n\n![missing](x.png)\n', filename: 'Report ü.md', format: 'docx' },
     });
     expect(r.statusCode).toBe(200);
     expect(r.headers['content-disposition']).toContain("filename*=UTF-8''Report%20%C3%BC.docx");
-    expect(JSON.parse(decodeURIComponent(String(r.headers['x-mdpress-warnings']))).length).toBeGreaterThan(0);
+    expect(JSON.parse(decodeURIComponent(String(r.headers[`${marker}-warnings`]))).length).toBeGreaterThan(0);
   });
 
   it('PNG thumbnail and fonts', async () => {

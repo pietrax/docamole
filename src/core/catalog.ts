@@ -1,12 +1,18 @@
-import { access, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import JSZip from 'jszip';
 import { MdpressError } from './errors.js';
 import { builtinTemplatesDir, userTemplatesDir } from './paths.js';
 import { ID_RE, newId, parseTemplate, type Template } from './theme.js';
 import { uniqueSlug } from './slug.js';
+import { isWindowsDeviceName } from './windows.js';
 
 export const TEMPLATE_FILE = 'template.json';
+
+/** Some Windows editors include an optional UTF-8 byte order mark. */
+export function readManifestJson(text: string): unknown {
+  return JSON.parse(text.replace(/^\uFEFF/, ''));
+}
 
 export interface CatalogEntry {
   template: Template;
@@ -22,10 +28,12 @@ export interface CatalogOptions {
 
 async function exists(path: string): Promise<boolean> {
   try {
-    await access(path);
+    // A broken link also occupies a name. Never use it as an output location.
+    await lstat(path);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
   }
 }
 
@@ -168,7 +176,7 @@ export class Catalog {
 
     let raw: unknown;
     try {
-      raw = JSON.parse(await jsonFile.async('string'));
+      raw = readManifestJson(await jsonFile.async('string'));
     } catch {
       throw new MdpressError('errors.zipBadJson', 'BAD_INPUT');
     }
@@ -210,11 +218,14 @@ export class Catalog {
     let existingDirs: string[] = [];
     try {
       existingDirs = await readdir(this.opts.userDir);
-    } catch {
-      // ignore ENOENT
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
-    const taken = [...all.flatMap((e) => [e.template.slug, e.template.id]), ...existingDirs];
+    // Keep an imported catalog usable on case-insensitive file systems as well.
+    const taken = [...all.flatMap((e) => [e.template.slug, e.template.id]), ...existingDirs.map((name) => name.toLowerCase())];
+    if (isWindowsDeviceName(parsed.slug)) taken.push(parsed.slug);
     const slug = uniqueSlug(parsed.slug, taken);
+    await this.assertDirFree(join(this.opts.userDir, slug));
 
     const template: Template = {
       ...parsed,
@@ -284,6 +295,9 @@ export class Catalog {
   }
 
   private async assertSlugFree(slug: string, exceptId?: string): Promise<void> {
+    if (isWindowsDeviceName(slug)) {
+      throw new MdpressError('errors.templateReserved', 'BAD_INPUT', { slug });
+    }
     const all = await this.list();
     if (all.some((e) => (e.template.slug === slug || e.template.id === slug) && e.template.id !== exceptId)) {
       throw new MdpressError('errors.slugTaken', 'SLUG_TAKEN', { slug });
@@ -292,7 +306,7 @@ export class Catalog {
 
   private async assertDirFree(dir: string): Promise<void> {
     if (await exists(dir)) {
-      const slug = dir.split('/').pop() || '';
+      const slug = basename(dir);
       throw new MdpressError('errors.folderTaken', 'SLUG_TAKEN', { slug });
     }
   }
@@ -310,10 +324,10 @@ export class Catalog {
     for (const name of names) {
       const dir = join(root, name);
       const file = join(dir, TEMPLATE_FILE);
-      if (!(await exists(file))) continue;
       try {
+        if (!(await exists(file))) continue;
         if (!(await lstat(file)).isFile()) continue;
-        const template = parseTemplate(JSON.parse(await readFile(file, 'utf8')));
+        const template = parseTemplate(readManifestJson(await readFile(file, 'utf8')));
         if (template.logo.file) {
           const logo = join(dir, template.logo.file);
           if (await exists(logo) && !(await lstat(logo)).isFile()) continue;

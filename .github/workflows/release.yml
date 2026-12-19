@@ -53,8 +53,29 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
+  archive:
     needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ./.github/actions/setup-tools
+      - uses: actions/download-artifact@v4
+        with:
+          name: mdpress-release
+          path: release
+      - uses: ./.github/actions/archive-check
+
+  publish:
+    needs: [verify, archive]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -80,5 +101,5 @@ jobs:
               exit 1
             fi
           fi
-          gh release create "$TAG" release/*.tar.gz release/*.sha256 \
+          gh release create "$TAG" release/*.tar.gz release/*.zip release/*.sha256 \
             --target "$GITHUB_SHA" --title "mdpress $TAG" --notes-file "releases/$TAG.md"

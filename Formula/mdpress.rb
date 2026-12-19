@@ -1,8 +1,8 @@
 class Mdpress < Formula
   desc "Turn Markdown into branded PDF and editable Word documents"
   homepage "https://github.com/pietrax/mdpress"
-  url "https://github.com/pietrax/mdpress.git", tag: "v1.0.0"
-  version "1.0.0"
+  url "https://github.com/pietrax/mdpress.git", tag: "v1.1.0"
+  version "1.1.0"
   license "MIT"
   head "https://github.com/pietrax/mdpress.git", branch: "main"
 

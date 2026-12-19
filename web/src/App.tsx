@@ -33,7 +33,7 @@ export function App() {
       </header>
       {missing.length > 0 && (
         <div className="banner">
-          {tr('web.deps.missing', { names: missing.map((d) => d.name).join(', ') })} {tr('web.deps.install')} <code>brew install pandoc typst</code>.
+          {tr('web.deps.missing', { names: missing.map((d) => d.name).join(', ') })} <a href="https://github.com/pietrax/mdpress#installation" target="_blank" rel="noreferrer">{tr('web.deps.install')}</a>
         </div>
       )}
       <main>

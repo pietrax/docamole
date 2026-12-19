@@ -43,6 +43,22 @@ describe('Catalog', () => {
     expect(await code(catalog.create({ slug: 'standard', name: 'X' }))).toBe('SLUG_TAKEN');
   });
 
+  it('only creates and renames template directories with portable names', async () => {
+    const invalid = { key: 'errors.templateReserved', code: 'BAD_INPUT' };
+    await expect(catalog.create({ slug: 'aux', name: 'Auxiliary' })).rejects.toMatchObject(invalid);
+    await expect(catalog.duplicate('report', 'lpt1')).rejects.toMatchObject(invalid);
+    const { template } = await catalog.create({ slug: 'aux-report', name: 'Report' });
+    await expect(catalog.update(template.id, { ...template, slug: 'con' })).rejects.toMatchObject(invalid);
+    expect((await catalog.resolve(template.id)).template).toEqual(template);
+  });
+
+  it('reads template files with a UTF-8 BOM and CRLF line endings', async () => {
+    const entry = await catalog.create({ slug: 'team', name: 'Team' });
+    const json = JSON.stringify(entry.template, null, 2).replace(/\n/g, '\r\n');
+    await writeFile(join(entry.dir, 'template.json'), '\uFEFF' + json + '\r\n');
+    expect((await catalog.resolve('team')).template).toEqual(entry.template);
+  });
+
   it('does not overwrite a folder with an unreadable template.json (create and duplicate)', async () => {
     await mkdir(join(userDir, 'broken'), { recursive: true });
     const file = join(userDir, 'broken', 'template.json');
@@ -167,7 +183,9 @@ describe('Catalog', () => {
     await catalog.create({ slug: 'usr', name: 'U' });
     await mkdir(join(userDir, 'occupied'), { recursive: true });
     await writeFile(join(userDir, 'occupied', 'dummy'), 'content');
-    expect(await code(catalog.update('usr', { slug: 'occupied', name: 'U' }))).toBe('SLUG_TAKEN');
+    await expect(catalog.update('usr', { slug: 'occupied', name: 'U' })).rejects.toMatchObject({
+      code: 'SLUG_TAKEN', params: { slug: 'occupied' },
+    });
   });
 
   it('refuses to rename onto the slug of another user template', async () => {

@@ -1,0 +1,20 @@
+name: Install document tools
+description: Install the native Pandoc and Typst executables
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'macOS'
+      shell: bash
+      run: brew install pandoc typst
+    - if: runner.os != 'macOS'
+      uses: pandoc/actions/setup@86321b6dd4675f5014c611e05088e10d4939e09e # v1
+      with:
+        version: '3.14'
+    - if: runner.os != 'macOS'
+      uses: typst-community/setup-typst@fbac17edf51dfb2f55acc53e0519c58fc4c9f597 # v5
+      with:
+        typst-version: '0.15.1'
+    - shell: bash
+      run: |
+        pandoc --version
+        typst --version

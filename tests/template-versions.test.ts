@@ -103,7 +103,8 @@ it('leaves unowned paths untouched when replacement fails', async () => {
 it('ignores templates reached through symlinks', async () => {
   const original = await remote.create({ slug: 'original', name: 'Original' });
   await mkdir(local.opts.userDir);
-  await symlink(original.dir, join(local.opts.userDir, 'reference'), 'dir');
+  // Windows junctions support the same directory indirection without developer-mode privileges.
+  await symlink(original.dir, join(local.opts.userDir, 'reference'), process.platform === 'win32' ? 'junction' : 'dir');
   await expect(local.resolve('original')).rejects.toMatchObject({ code: 'TEMPLATE_NOT_FOUND' });
 });
 

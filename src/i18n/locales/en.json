@@ -1,5 +1,6 @@
 {
   "errors": {
+    "templateReserved": "The template slug \"{slug}\" is a reserved system name. Choose another slug.",
     "templateInvalid": "Invalid template",
     "templateNotFound": "Template \"{ref}\" not found. Run \"mdpress templates list\" to see the available ones.",
     "templateReadonly": "\"{name}\" is a built-in template: duplicate it to edit it",
@@ -18,7 +19,7 @@
     "fileNotFound": "File not found: {file}",
     "renderFailed": "Rendering failed ({tool}): {details}",
     "renderFailedWorkDir": "Rendering failed ({tool}): {details}\nWork directory: {dir}",
-    "dependenciesMissing": "Missing or outdated dependencies: {list}. Install them with: brew install pandoc typst",
+    "dependenciesMissing": "Missing or outdated dependencies: {list}. See https://github.com/pietrax/mdpress#installation",
     "unsupportedLanguage": "Unsupported language: {lang} (supported: {supported})",
     "languageMissing": "--lang needs a value ({supported})",
     "portInvalid": "Invalid port: {port}",
@@ -143,7 +144,7 @@
       "description": "Check pandoc and typst",
       "found": "{mark} {name} {version} (requires ≥ {min})",
       "notFound": "{mark} {name} not found (requires ≥ {min})",
-      "install": "Install the dependencies with: brew install pandoc typst"
+      "install": "Install Pandoc and Typst and add them to PATH. See https://github.com/pietrax/mdpress#installation"
     },
     "mcp": "Start the local MCP server on stdio"
   },
@@ -161,7 +162,7 @@
     },
     "deps": {
       "missing": "Missing dependencies: {names}.",
-      "install": "Install with"
+      "install": "Installation guide"
     },
     "errors": {
       "http": "Error {status}",

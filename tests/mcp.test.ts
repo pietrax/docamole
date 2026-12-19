@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { packageRoot } from '../src/core/paths.js';
@@ -77,20 +77,52 @@ describe('MCP stdio', () => {
     expect(responses.slice(4).map((r) => r.result.isError)).toEqual([true, true]);
   });
 
-  it('rejects path escapes, non-Markdown inputs, symlinks, and overwrites of any requested format', async () => {
-    await writeFile(join(home, 'outside.md'), 'Outside');
-    await symlink(join(home, 'outside.md'), join(root, 'link.md'));
-    await symlink(home, join(root, 'linked'));
-    await symlink(join(home, 'missing.pdf'), join(root, 'reports/link.pdf'));
+  it('rejects rooted, drive-relative and ambiguous paths before looking up files on any OS', () => {
+    const invalid = [
+      '/root.md', 'C:status.md', 'D:\\docs\\status.md', '\\\\server\\share\\status.md',
+      'reports\\..\\status.md', 'reports/name:stream.md', 'LPT¹/notes.md', 'reports/nul.tar.md',
+    ];
+    const results = exchange(...invalid.map((file, i) => render(i, { file })));
+    expect(results).toHaveLength(invalid.length);
+    for (const { result } of results) {
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('relative .md');
+    }
+  });
+
+  it('rejects reserved output stems, special characters, and paths on all platforms', () => {
+    const invalid = ['con', 'CoM9.v2', 'aux .2', 'draft.', 'draft ', 'a*', 'folder\\export', 'C:export'];
+    const results = exchange(...invalid.map((output, i) => render(i, { output })));
+    expect(results).toHaveLength(invalid.length);
+    for (const { result } of results) {
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('portable base name');
+    }
+  });
+
+  it('rejects path escapes, links, non-Markdown inputs, and overwrites of any requested format', async () => {
+    const outside = join(home, 'outside');
+    await mkdir(outside);
+    await writeFile(join(outside, 'outside.md'), 'Outside');
+    await link(join(outside, 'outside.md'), join(root, 'hardlink.md'));
+    // NTFS junctions work without the administrator privileges needed for file symlinks.
+    await symlink(outside, join(root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
+    const outputLink = join(root, 'reports/link.pdf');
+    if (process.platform === 'win32') await symlink(outside, outputLink, 'junction');
+    else await symlink(join(outside, 'missing.pdf'), outputLink, 'file');
     await writeFile(join(root, 'reports/status.docx'), 'Keep');
     const invalid = [
-      { file: '../outside.md' }, { file: join(home, 'outside.md') }, { file: 'link.md' }, { file: 'linked/outside.md' },
+      { file: '../outside/outside.md' }, { file: join(outside, 'outside.md') }, { file: 'hardlink.md' }, { file: 'linked\\outside.md' },
       { file: 'reports/status.txt' }, { output: '../other' }, { output: 'link' }, { formats: ['pdf', 'docx'] },
     ];
-    expect(exchange(...invalid.map((args, i) => render(i, args))).map((r) => r.result.isError)).toEqual(invalid.map(() => true));
+    const results = exchange(...invalid.map((args, i) => render(i, args)));
+    expect(results.map((r) => r.result.isError)).toEqual(invalid.map(() => true));
+    expect(results[2].result.content[0].text).toContain('hard links');
+    expect(results[3].result.content[0].text).toContain('junctions');
+    expect(results[6].result.content[0].text).toContain('already exists');
     expect(await readFile(join(root, 'reports/status.docx'), 'utf8')).toBe('Keep');
     expect((await readdir(join(root, 'reports'))).sort()).toEqual(['link.pdf', 'status.docx', 'status.md']);
-    expect(await readdir(home)).not.toContain('missing.pdf');
+    expect(await readdir(outside)).toEqual(['outside.md']);
   });
 
   it('honors cancellation before publishing and never responds to a notification', async () => {
@@ -101,7 +133,7 @@ describe('MCP stdio', () => {
 
   it.runIf(hasTools)('renders both files offline from a pinned template, returning only paths and warnings', async () => {
     const [both, collision] = exchange(
-      render(1, { template: 'report@1', formats: ['pdf', 'docx'], toc: true, output: 'approved' }),
+      render(1, { file: '.\\reports\\status.md', template: 'report@1', formats: ['pdf', 'docx'], toc: true, output: 'approved' }),
       render(2, { output: 'approved' }),
     );
     expect(both.result.structuredContent, both.result.content[0].text).toMatchObject({

@@ -4,6 +4,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { imageSize } from 'image-size';
 import { MdpressError } from './errors.js';
 import { run } from './exec.js';
+import { isWindowsDeviceName } from './windows.js';
 
 type ImageTarget = [string, string];
 
@@ -27,7 +28,9 @@ function inspect(value: unknown, targets: ImageTarget[]): void {
 /** Accept only regular PNG and JPEG files below the document directory. */
 async function localRaster(src: string, base: string, work: string) {
   try {
-    const path = decodeURIComponent(src);
+    const decoded = decodeURIComponent(src);
+    const windows = process.platform === 'win32';
+    const path = windows ? decoded.replaceAll('\\', '/') : decoded;
     // The browser has no source directory. Its base is the private render folder.
     if (!base || resolve(base) === resolve(work) || isAbsolute(path) || /[:\\\x00-\x1f]/.test(path)) {
       throw new Error();
@@ -37,10 +40,13 @@ async function localRaster(src: string, base: string, work: string) {
     if (!ext || parts.includes('..')) throw new Error();
     let file = resolve(base);
     for (const part of parts) {
+      // Win32 treats trailing dots and spaces as aliases and reserves device names.
+      if (windows && part !== '.' && (/[. ]$/.test(part) || isWindowsDeviceName(part))) throw new Error();
       file = join(file, part);
       if ((await lstat(file)).isSymbolicLink()) throw new Error();
     }
-    const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+    const handle = await open(file, flags);
     try {
       if (!(await handle.stat()).isFile()) throw new Error();
       const bytes = await handle.readFile();

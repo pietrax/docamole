@@ -1,11 +1,13 @@
--- mdpress: prepares images for Typst output.
--- MDPRESS_BASE: folder of the md file (for relative paths); MDPRESS_WORKDIR: where remote images are saved.
+-- mdpress: prepares images for Typst, and for DOCX on Windows.
+-- Pandoc runs in the private render folder. MDPRESS_BASE is the source folder.
 -- Problems are reported on stderr as mdpress:image-not-found:<src> and mdpress:image-unreachable:<src>.
-local base = os.getenv('MDPRESS_BASE')
-local workdir = os.getenv('MDPRESS_WORKDIR')
+local base = pandoc.system.environment().MDPRESS_BASE
+local stage = os.getenv('MDPRESS_STAGE') == '1'
+local staged = {}
 local count = 0
 
 local function exists(path)
+  if pandoc.path.exists then return pandoc.path.exists(path) end
   local f = io.open(path, 'rb')
   if f then
     f:close()
@@ -14,15 +16,39 @@ local function exists(path)
   return false
 end
 
+local function stage_image(path)
+  if staged[path] then return staged[path] end
+  count = count + 1
+  local ext = path:match('%.(%w+)$') or 'png'
+  local name = 'media-' .. count .. '.' .. ext:lower()
+  -- The native copy API handles Unicode filenames. Keep older Pandoc support.
+  if pandoc.system.copy then
+    pandoc.system.copy(path, name)
+  else
+    local source = assert(io.open(path, 'rb'))
+    local out = assert(io.open(name, 'wb'))
+    for chunk in source:lines(65536) do assert(out:write(chunk)) end
+    source:close()
+    assert(out:close())
+  end
+  staged[path] = name
+  return name
+end
+
 function Image(img)
   local src = img.src
+  -- Mermaid diagrams have already been rendered under the working directory.
+  if src:match('^mermaid%-%w+/diagram%-%d+%.png$') and exists(src) then
+    return img
+  end
   if src:match('^data:') then
     return nil
   end
 
   if src:match('^https?://') then
+    if FORMAT == 'docx' then return nil end
     local ok, mime, contents = pcall(pandoc.mediabag.fetch, src)
-    if not ok or not contents or not workdir then
+    if not ok or not contents then
       io.stderr:write('mdpress:image-unreachable:' .. src .. '\n')
       return img.caption
     end
@@ -31,7 +57,7 @@ function Image(img)
     if ext == 'jpeg' then
       ext = 'jpg'
     end
-    local path = pandoc.path.join({ workdir, 'remote-' .. count .. '.' .. ext })
+    local path = 'remote-' .. count .. '.' .. ext
     local f = assert(io.open(path, 'wb'))
     f:write(contents)
     f:close()
@@ -57,6 +83,6 @@ function Image(img)
     io.stderr:write('mdpress:image-not-found:' .. src .. '\n')
     return img.caption
   end
-  img.src = path
+  img.src = stage and stage_image(path) or path
   return img
 end

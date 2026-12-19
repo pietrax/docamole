@@ -43,10 +43,11 @@ interface RenderBody {
   template?: unknown;
   format?: unknown;
   toc?: unknown;
+  offline?: unknown;
   cover?: unknown;
 }
 
-export async function buildServer(opts: { catalog?: Catalog; language?: Language } = {}): Promise<FastifyInstance> {
+export async function buildServer(opts: { catalog?: Catalog; language?: Language; offline?: boolean } = {}): Promise<FastifyInstance> {
   const catalog = opts.catalog ?? Catalog.default();
   let serverLanguage: Language =
     opts.language ?? detectLanguage({ config: (await readConfig().catch(() => ({}) as Config)).language, env: process.env });
@@ -104,6 +105,19 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
     return { language };
   });
 
+  app.get('/api/preferences', async () => ({
+    defaultTemplate: await defaultTemplateRef(),
+    offlineRequired: Boolean(opts.offline),
+  }));
+
+  app.put<{ Body: { ref?: unknown } | undefined }>('/api/default-template', async (req) => {
+    const ref = String(req.body?.ref ?? '');
+    const { template } = await catalog.resolve(ref);
+    const defaultTemplate = ref.includes('@') ? `${template.id}@${template.revision}` : template.id;
+    await writeConfig({ ...(await readConfig()), defaultTemplate });
+    return { defaultTemplate };
+  });
+
   app.get('/api/templates', async () => (await catalog.list()).map(summary));
 
   app.get<{ Params: { ref: string } }>('/api/templates/:ref', async (req) => summary(await catalog.resolve(req.params.ref)));
@@ -122,7 +136,14 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
   );
 
   app.delete<{ Params: { ref: string } }>('/api/templates/:ref', async (req, reply) => {
+    const { template } = await catalog.resolve(req.params.ref);
+    const config = await readConfig();
     await catalog.remove(req.params.ref);
+    const key = config.defaultTemplate?.split('@')[0];
+    if (key === template.id || key === template.slug) {
+      delete config.defaultTemplate;
+      await writeConfig(config);
+    }
     return reply.code(204).send();
   });
 
@@ -162,9 +183,10 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
       .send(await catalog.exportZip(req.params.ref));
   });
 
-  app.post('/api/templates/import', { bodyLimit: 5 * 1024 * 1024 }, async (req, reply) => {
+  app.post<{ Querystring: { update?: string } }>('/api/templates/import', { bodyLimit: 5 * 1024 * 1024 }, async (req, reply) => {
     if (!Buffer.isBuffer(req.body)) throw new MdpressError('errors.zipUpload', 'BAD_INPUT');
-    return reply.code(201).send(summary(await catalog.importZip(req.body)));
+    const update = req.query.update === 'true';
+    return reply.code(update ? 200 : 201).send(summary(await catalog.importZip(req.body, { update })));
   });
 
   app.post<{ Body: { template?: unknown; ref?: unknown } | undefined }>('/api/preview', async (req, reply) => {
@@ -191,6 +213,8 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
       template: entry.template,
       logoPath: entry.logoPath,
       kind: format,
+      offline: Boolean(opts.offline) || b.offline === true,
+      pasted: true,
       overrides: {
         toc: typeof b.toc === 'boolean' ? b.toc : undefined,
         cover: typeof b.cover === 'boolean' ? b.cover : undefined,
@@ -223,8 +247,8 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
   return app;
 }
 
-export async function startServer(opts: { port: number; open: boolean; catalog?: Catalog; language?: Language }) {
-  const app = await buildServer({ catalog: opts.catalog, language: opts.language });
+export async function startServer(opts: { port: number; open: boolean; catalog?: Catalog; language?: Language; offline?: boolean }) {
+  const app = await buildServer({ catalog: opts.catalog, language: opts.language, offline: opts.offline });
   await app.listen({ host: '127.0.0.1', port: opts.port });
   const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   if (opts.open) await open(url);

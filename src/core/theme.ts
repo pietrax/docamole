@@ -34,6 +34,7 @@ const CoverFieldSchema = z.enum(['title', 'subtitle', 'author', 'date']);
 
 export const TemplateSchema = z.object({
   schemaVersion: z.literal(1),
+  revision: z.number().int().min(1),
   id: z.string().regex(ID_RE),
   slug: z.string().regex(SLUG_RE),
   name: z.string().min(1).max(80),
@@ -64,6 +65,7 @@ export type CoverFieldName = z.infer<typeof CoverFieldSchema>;
 
 export const DEFAULTS: Omit<Template, 'id' | 'slug' | 'name'> = {
   schemaVersion: 1,
+  revision: 1,
   description: '',
   language: 'en',
   page: { size: 'A4', orientation: 'portrait', margins: { top: 25, bottom: 25, left: 20, right: 20 } },

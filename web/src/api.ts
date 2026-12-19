@@ -24,7 +24,8 @@ export interface RenderBody {
   filename: string;
   template?: string;
   format: 'pdf' | 'docx';
-  toc: boolean;
+  toc?: boolean;
+  offline?: boolean;
   cover?: boolean;
 }
 
@@ -94,6 +95,10 @@ function warningsFrom(res: Response): string[] {
 }
 
 export const api = {
+  preferences: () => json<{ defaultTemplate: string; offlineRequired: boolean }>('/api/preferences'),
+  setDefault: (ref: string) => json<{ defaultTemplate: string }>('/api/default-template', {
+    method: 'PUT', body: JSON.stringify({ ref }),
+  }),
   listTemplates: () => json<TemplateSummary[]>('/api/templates'),
   createTemplate: (slug: string, name: string) =>
     json<TemplateSummary>('/api/templates', { method: 'POST', body: JSON.stringify({ slug, name }) }),
@@ -106,8 +111,8 @@ export const api = {
   },
   uploadLogo: (ref: string, file: File) =>
     json<TemplateSummary>(`/api/templates/${ref}/logo`, { method: 'PUT', body: file, headers: { 'content-type': file.type } }),
-  importTemplate: (file: File) =>
-    json<TemplateSummary>('/api/templates/import', { method: 'POST', body: file, headers: { 'content-type': 'application/zip' } }),
+  importTemplate: (file: File, update = false) =>
+    json<TemplateSummary>(`/api/templates/import?update=${update}`, { method: 'POST', body: file, headers: { 'content-type': 'application/zip' } }),
   exportUrl: (ref: string) => `/api/templates/${ref}/export`,
   logoUrl: (ref: string, v: string) => `/api/templates/${ref}/logo?v=${encodeURIComponent(v)}`,
   thumbnailUrl: (ref: string, v: string) => `/api/templates/${ref}/thumbnail.png?v=${encodeURIComponent(v)}`,

@@ -30,7 +30,17 @@
     "internal": "Errore interno del server",
     "hostNotAllowed": "Host non consentito",
     "headerMissing": "Header x-mdpress mancante",
-    "notFound": "Non trovato"
+    "notFound": "Non trovato",
+    "templateOlder": "Impossibile sostituire la revisione {current} con la revisione precedente {incoming}.",
+    "templateSync": "Impossibile sincronizzare {dir}. Verifica il repository remoto, le modifiche locali, i file dei modelli e la possibilità di avanzare in fast-forward.",
+    "zipMissingLogo": "Manca il logo richiesto per aggiornare il modello.",
+    "templateRevision": "Il modello {ref} richiede la revisione {required}. La revisione installata è {current}.",
+    "variablesInvalid": "In “variables” associa a ogni nome un testo, un numero o un valore booleano. Controlla {field}.",
+    "offlineImage": "La modalità offline accetta solo immagini PNG o JPEG locali nella cartella del sorgente. Controlla {src}.",
+    "offlineRaw": "Per generare il documento offline, rimuovi il codice di impaginazione incorporato (ad esempio HTML o Typst).",
+    "offlineMermaid": "Scegli tra --offline e --mermaid. Per i diagrammi offline, inserisci un PNG locale.",
+    "mermaidMissing": "Installa @mermaid-js/mermaid-cli (mmdc) oppure ometti --mermaid.",
+    "mermaidFailed": "Impossibile generare il diagramma Mermaid {index}. {details}"
   },
   "validation": {
     "notObject": "il template deve essere un oggetto JSON",
@@ -85,7 +95,7 @@
     },
     "render": {
       "description": "Impagina un file Markdown",
-      "template": "id o slug del template",
+      "template": "ID o slug del modello, con revisione facoltativa @numero",
       "format": "pdf, docx o pdf,docx",
       "output": "file o cartella (con / finale) di destinazione",
       "toc": "includi l’indice",
@@ -95,7 +105,9 @@
       "debug": "conserva la cartella di lavoro",
       "written": "✓ {path}",
       "warning": "⚠ {message}",
-      "workDir": "Cartella di lavoro: {dir}"
+      "workDir": "Cartella di lavoro: {dir}",
+      "offline": "blocca le risorse remote e il codice di impaginazione incorporato",
+      "mermaid": "elabora blocchi Mermaid attendibili con mmdc locale"
     },
     "templates": {
       "description": "Gestisce il catalogo dei template",
@@ -115,20 +127,25 @@
       "exported": "✓ {path}",
       "deleted": "✓ eliminato {ref}",
       "defaultReset": "Il template eliminato era quello di default: il default è tornato a standard.",
-      "defaultSet": "✓ template di default: {slug} ({id})"
+      "defaultSet": "✓ template di default: {slug} ({id})",
+      "update": "aggiorna il modello esistente con lo stesso slug",
+      "sync": "Sincronizza il catalogo Git condiviso in fast-forward",
+      "synced": "✓ {dir} al commit {commit}"
     },
     "serve": {
       "description": "Avvia l’interfaccia web locale",
       "port": "porta",
       "noOpen": "non aprire il browser",
-      "listening": "mdpress è in ascolto su {url} (Ctrl+C per uscire)"
+      "listening": "mdpress è in ascolto su {url} (Ctrl+C per uscire)",
+      "offline": "imponi la modalità offline nell’interfaccia web"
     },
     "doctor": {
       "description": "Verifica pandoc e typst",
       "found": "{mark} {name} {version} (richiesta ≥ {min})",
       "notFound": "{mark} {name} non trovato (richiesta ≥ {min})",
       "install": "Installa le dipendenze con: brew install pandoc typst"
-    }
+    },
+    "mcp": "Avvia il server MCP locale su stdio"
   },
   "web": {
     "nav": {
@@ -162,14 +179,18 @@
       "options": "3. Opzioni",
       "includeToc": "Includi indice",
       "cover": "Copertina",
-      "coverAuto": "Come da template",
+      "coverAuto": "Automatico (documento o modello)",
       "coverOn": "Sì",
       "coverOff": "No",
       "downloadPdf": "Scarica PDF",
       "downloadDocx": "Scarica DOCX",
       "updatingPreview": "Aggiorno l’anteprima…",
       "previewEmpty": "L’anteprima del PDF comparirà qui.",
-      "previewTitle": "Anteprima PDF"
+      "previewTitle": "Anteprima PDF",
+      "defaultUnavailable": "Il modello predefinito {ref} non è disponibile. Scegli un modello installato per continuare.",
+      "offline": "Modalità offline",
+      "offlineHint": "Puoi incollare testo con link. Per le immagini locali usa la riga di comando.",
+      "onlineHint": "Usa solo documenti attendibili. L’anteprima può scaricare immagini esterne."
     },
     "catalog": {
       "newPlaceholder": "Nome del nuovo template",
@@ -183,7 +204,11 @@
       "delete": "Elimina",
       "copyPrompt": "Nome della copia",
       "copyDefaultName": "{name} (copia)",
-      "deleteConfirm": "Eliminare il template \"{name}\"?"
+      "deleteConfirm": "Eliminare il template \"{name}\"?",
+      "update": "Aggiorna da .zip",
+      "confirmUpdate": "Applicare {file} al modello con lo stesso slug? Lo stile e il logo esistenti verranno sostituiti.",
+      "makeDefault": "Usa come predefinito",
+      "default": "Predefinito"
     },
     "editor": {
       "back": "← Catalogo",
@@ -248,7 +273,8 @@
       "codeBackground": "Sfondo dei blocchi di codice",
       "previewTitle": "Anteprima",
       "previewHint": "Anteprima del PDF. Il DOCX usa gli stessi colori e font come stili di Word.",
-      "generatingPreview": "Genero l’anteprima…"
+      "generatingPreview": "Genero l’anteprima…",
+      "variables": "Per i campi personalizzati, definisci variables nei metadati del Markdown e inserisci qui nomi come {client} o {protocol}."
     },
     "fields": {
       "slotEmpty": "Vuoto",

@@ -101,7 +101,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
   }
 
   async function uploadLogo(file: File) {
-    if (!/^image\/(png|jpeg)$/.test(file.type)) {
+    if (!/^image\/(png|jpeg|svg\+xml)$/.test(file.type)) {
       setMessage(tr('web.errors.logoType'));
       return;
     }
@@ -109,8 +109,9 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
       const res = await api.uploadLogo(draft.id, file);
       update((d) => {
         d.logo.file = res.logo.file;
+        d.revision = res.revision;
       });
-      setSaved((s) => ({ ...s, logo: res.logo }));
+      setSaved((s) => ({ ...s, revision: res.revision, logo: res.logo }));
       setHasLogo(true);
       setLogoVersion(String(Date.now()));
     } catch (e) {
@@ -130,7 +131,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
     <div className="editor">
       <div className="editor-bar">
         <button onClick={close}>{tr('web.editor.back')}</button>
-        <h2>{tpl.name}</h2>
+        <h2>{tpl.name} <span className="badge">r{tpl.revision}</span></h2>
         {readOnly ? (
           <>
             <span className="badge">{tr('web.editor.readonlyBadge')}</span>
@@ -261,6 +262,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
           <h3>{tr('web.editor.footer')}</h3>
           <BandEditor value={tpl.footer} hasLogo={logoAvailable} issues={errors} prefix="footer" onChange={(v) => update((d) => { d.footer = v; })} />
           <p className="hint">{tr('web.editor.placeholders', { list: '{title} {subtitle} {author} {date} {page} {pages}' })}</p>
+          <p className="hint">{tr('web.editor.variables')}</p>
 
           <h3>{tr('web.editor.cover')}</h3>
           <Toggle label={tr('web.editor.coverEnabled')} checked={tpl.cover.enabled} onChange={(v) => update((d) => { d.cover.enabled = v; })} />

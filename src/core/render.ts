@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { Catalog, isSelfContainedSvg } from './catalog.js';
@@ -26,6 +26,10 @@ export interface RenderRequest {
   template: Template;
   logoPath: string | null;
   kind: RenderKind;
+  offline?: boolean;
+  mermaid?: boolean;
+  /** Text pasted into a browser has no local asset directory. */
+  pasted?: boolean;
   overrides?: RenderOverrides;
   debug?: boolean;
 }
@@ -42,6 +46,8 @@ export interface RenderResult {
 }
 
 const FILTERS = {
+  variables: join(assetsDir, 'filters', 'variables.lua'),
+  offline: join(assetsDir, 'filters', 'offline.lua'),
   images: join(assetsDir, 'filters', 'images.lua'),
   docx: join(assetsDir, 'filters', 'docx.lua'),
 };
@@ -98,10 +104,19 @@ function defaultReferenceDocx(): Promise<Buffer> {
   return baseReference;
 }
 
-async function renderTypst(req: RenderRequest, eff: EffectiveOptions, work: string, kind: 'pdf' | 'png') {
+function readerArgs(req: RenderRequest, meta: DocMeta): string[] {
+  return [
+    'input.md', '-f', req.offline ? 'json' : 'markdown',
+    ...(req.offline ? ['--sandbox'] : []),
+    ...(meta.variables ? ['--lua-filter', FILTERS.variables] : []),
+  ];
+}
+
+async function renderTypst(req: RenderRequest, meta: DocMeta, eff: EffectiveOptions, work: string, kind: 'pdf' | 'png') {
   const template = buildTypstTemplate({
     template: req.template,
-    logoPath: req.logoPath,
+    logoPath: req.logoPath && req.offline ? basename(req.logoPath) : req.logoPath,
+    variables: meta.variables,
     cover: eff.cover,
     toc: eff.toc,
     fallbackTitle: req.fallbackTitle,
@@ -110,11 +125,12 @@ async function renderTypst(req: RenderRequest, eff: EffectiveOptions, work: stri
   await writeFile(join(work, 'template.typ'), template);
   const pandoc = await run(
     'pandoc',
-    ['input.md', '-f', 'markdown', '-t', 'typst', '--template', 'template.typ', '--lua-filter', FILTERS.images, '-o', 'doc.typ'],
+    [...readerArgs(req, meta), '-t', 'typst', '--template', 'template.typ',
+      ...(req.offline ? [] : ['--lua-filter', FILTERS.images]), '-o', 'doc.typ'],
     { cwd: work, env: { MDPRESS_BASE: req.baseDir, MDPRESS_WORKDIR: work } },
   );
   const out = kind === 'pdf' ? 'doc.pdf' : 'page.png';
-  const args = ['compile', '--root', '/', 'doc.typ', out];
+  const args = ['compile', '--root', req.offline ? '.' : '/', 'doc.typ', out];
   if (kind === 'png') args.push('--pages', '1', '--format', 'png', '--ppi', '48');
   const typst = await run('typst', args, { cwd: work });
   return { data: await readFile(join(work, out)), warnings: collectWarnings(pandoc.stderr, typst.stderr) };
@@ -148,10 +164,11 @@ async function renderDocx(req: RenderRequest, meta: DocMeta, eff: EffectiveOptio
   });
   await writeFile(join(work, 'reference.docx'), reference);
   const args = [
-    'input.md', '-f', 'markdown', '-t', 'docx',
+    ...readerArgs(req, meta), '-t', 'docx',
     '--reference-doc', 'reference.docx',
     '--lua-filter', FILTERS.docx,
-    `--resource-path=${req.baseDir}`,
+    ...(req.offline ? ['--lua-filter', FILTERS.offline] : []),
+    `--resource-path=${req.offline ? '.' : req.baseDir}`,
     '-o', 'out.docx',
   ];
   if (template.headings.numbered) args.push('--number-sections');
@@ -174,6 +191,7 @@ async function renderDocx(req: RenderRequest, meta: DocMeta, eff: EffectiveOptio
 }
 
 export async function render(req: RenderRequest): Promise<RenderResult> {
+  if (req.offline && req.mermaid) throw new MdpressError('errors.offlineMermaid', 'BAD_INPUT');
   await assertDeps();
   const meta = readFrontmatter(req.markdown);
   const eff = resolveOptions(req.template, meta, req.overrides ?? {});
@@ -183,9 +201,23 @@ export async function render(req: RenderRequest): Promise<RenderResult> {
   }
   const work = await mkdtemp(join(tmpdir(), 'mdpress-'));
   try {
-    await writeFile(join(work, 'input.md'), req.markdown);
+    let input = req.markdown;
+    if (req.offline) {
+      const { prepareOffline } = await import('./offline.js');
+      input = await prepareOffline(input, req.pasted ? work : req.baseDir, work);
+      if (req.logoPath) {
+        const logoPath = join(work, 'brand' + extname(req.logoPath).toLowerCase());
+        await copyFile(req.logoPath, logoPath);
+        req = { ...req, logoPath };
+      }
+    } else if (req.mermaid) {
+      const { prepareMermaid } = await import('./mermaid.js');
+      input = await prepareMermaid(input, work);
+    }
+    if (meta.variables) await writeFile(join(work, 'variables.json'), JSON.stringify(meta.variables));
+    await writeFile(join(work, 'input.md'), input);
     const { data, warnings } =
-      req.kind === 'docx' ? await renderDocx(req, meta, eff, work) : await renderTypst(req, eff, work, req.kind);
+      req.kind === 'docx' ? await renderDocx(req, meta, eff, work) : await renderTypst(req, meta, eff, work, req.kind);
     return { data, warnings, workDir: req.debug ? work : null };
   } catch (err) {
     if (err instanceof CommandError) {
@@ -214,6 +246,8 @@ export function outputPaths(input: string, output?: string): Record<Format, stri
 }
 
 export interface RenderFileOptions {
+  offline?: boolean;
+  mermaid?: boolean;
   templateRef?: string;
   formats: Format[];
   output?: string;
@@ -249,6 +283,8 @@ export async function renderFile(file: string, opts: RenderFileOptions): Promise
       logoPath: entry.logoPath,
       kind,
       overrides: opts.overrides,
+      offline: opts.offline,
+      mermaid: opts.mermaid,
       debug: opts.debug,
     });
     await mkdir(dirname(paths[kind]), { recursive: true });

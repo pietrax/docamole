@@ -1,7 +1,7 @@
 {
   "name": "mdpress",
-  "version": "0.1.0",
-  "description": "Lay out Markdown as PDF and DOCX with customizable templates",
+  "version": "1.0.0",
+  "description": "Create branded PDFs and editable Word documents from Markdown",
   "type": "module",
   "license": "MIT",
   "private": true,

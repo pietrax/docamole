@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { slugify, uniqueSlug } from '../../../src/core/slug.js';
 import { api, type TemplateSummary } from '../api';
 import { useI18n } from '../i18n';
+import { matchesRef } from '../preferences';
 import { TemplateEditor } from './TemplateEditor';
 
 export function TemplatesPage() {
@@ -12,10 +13,14 @@ export function TemplatesPage() {
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(() => String(Date.now()));
   const importRef = useRef<HTMLInputElement>(null);
+  const updateRef = useRef<HTMLInputElement>(null);
+  const [defaultRef, setDefaultRef] = useState('');
 
   const reload = useCallback(async () => {
     try {
-      setTemplates(await api.listTemplates());
+      const [list, prefs] = await Promise.all([api.listTemplates(), api.preferences()]);
+      setTemplates(list);
+      setDefaultRef(prefs.defaultTemplate);
       setVersion(String(Date.now()));
     } catch (e) {
       setError((e as Error).message);
@@ -63,9 +68,10 @@ export function TemplatesPage() {
       await reload();
     });
 
-  const importZip = (file: File) =>
+  const importZip = (file: File, update = false) =>
     act(async () => {
-      const imported = await api.importTemplate(file);
+      if (update && !window.confirm(tr('web.catalog.confirmUpdate', { file: file.name }))) return;
+      const imported = await api.importTemplate(file, update);
       await reload();
       setEditing(imported);
     });
@@ -107,6 +113,12 @@ export function TemplatesPage() {
           </button>
         </form>
         <button onClick={() => importRef.current?.click()}>{tr('web.catalog.import')}</button>
+        <button onClick={() => updateRef.current?.click()}>{tr('web.catalog.update')}</button>
+        <input ref={updateRef} type="file" accept=".zip,application/zip" hidden onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void importZip(file, true);
+          e.target.value = '';
+        }} />
         <input
           ref={importRef}
           type="file"
@@ -129,10 +141,14 @@ export function TemplatesPage() {
                 {t.name} {t.builtin && <span className="badge">{tr('web.catalog.builtin')}</span>}
               </h3>
               <p className="hint">
-                {t.slug} · {t.id}
+                {t.slug}@{t.revision} · {t.id}
               </p>
               {t.description && <p>{t.description}</p>}
               <div className="actions">
+                {matchesRef(t, defaultRef) ? <span className="badge">{tr('web.catalog.default')}</span> :
+                  <button onClick={() => void act(async () => { await api.setDefault(t.id); await reload(); })}>
+                    {tr('web.catalog.makeDefault')}
+                  </button>}
                 <button onClick={() => setEditing(t)}>{t.builtin ? tr('web.catalog.open') : tr('web.catalog.edit')}</button>
                 <button onClick={() => void duplicate(t)}>{tr('web.catalog.duplicate')}</button>
                 <a className="button" href={api.exportUrl(t.id)} download>

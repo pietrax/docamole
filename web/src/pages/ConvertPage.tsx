@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import mascot from '../../../assets/brand/docamole.png';
 import { api, type RenderBody, type TemplateSummary } from '../api';
 import { useI18n } from '../i18n';
 import { matchesRef, override, type OptionMode } from '../preferences';
@@ -207,7 +206,7 @@ export function ConvertPage({ active }: { active: boolean }) {
           <iframe title={tr('web.convert.previewTitle')} src={previewUrl} />
         ) : (
           <div className="empty">
-            <img src={mascot} width="120" height="120" alt="" />
+            <img src="/docamole.png" width="120" height="120" alt="" />
             <p>{tr('web.convert.previewEmpty')}</p>
           </div>
         )}

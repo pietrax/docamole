@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import mascot from '../../assets/brand/docamole.png';
 import { api, type DepStatus } from './api';
 import { LanguageSelector, useI18n } from './i18n';
 import { ConvertPage } from './pages/ConvertPage';
@@ -22,7 +21,7 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <h1 className="brand">
-          <img src={mascot} alt="" width="44" height="44" />
+          <img src="/docamole.png" alt="" width="44" height="44" />
           docamole
         </h1>
         <nav>

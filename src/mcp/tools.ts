@@ -1,10 +1,11 @@
 import { link, lstat, mkdtemp, realpath, rm, unlink } from 'node:fs/promises';
-import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
+import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { z } from 'zod';
 import { Catalog } from '../core/catalog.js';
 import { defaultTemplateRef } from '../core/config.js';
 import { MdpressError } from '../core/errors.js';
 import { localizeWarning, renderFile } from '../core/render.js';
+import { isWindowsDeviceName } from '../core/windows.js';
 
 const listArgs = z.strictObject({});
 const renderArgs = z.strictObject({
@@ -13,7 +14,7 @@ const renderArgs = z.strictObject({
   formats: z.array(z.enum(['pdf', 'docx'])).min(1).max(2).describe('Defaults to ["pdf"].').optional(),
   toc: z.boolean().describe('Override the table of contents setting.').optional(),
   cover: z.boolean().describe('Override the cover setting.').optional(),
-  output: z.string().min(1).max(200).regex(/^[^.\\/:\x00-\x1f][^\\/:\x00-\x1f]*$/)
+  output: z.string().min(1).max(200)
     .describe('Optional new base name beside the input, without a directory or extension.').optional(),
 });
 
@@ -47,19 +48,26 @@ async function listTemplates(args: Record<string, unknown>) {
   };
 }
 
-/** Check each component, including links that resolve back into the project. */
+/** Apply the same rules even when a client and server run on different platforms.
+ * The colon exclusion covers drive-relative names as well as NTFS data streams. */
+function portableName(name: string): boolean {
+  return !!name && !name.startsWith('.') && !/[<>:"/\\|?*\x00-\x1f]|[ .]$/.test(name) && !isWindowsDeviceName(name);
+}
+
+/** Split before joining. Never normalize away parent references or follow junctions. */
 async function inputPath(root: string, file: string) {
-  const parts = file.split('/');
-  if (isAbsolute(file) || /[\\:\x00-\x1f]/.test(file) || !/\.(md|markdown)$/i.test(file)
-    || parts.some((p) => !p || p.startsWith('.'))) {
-    throw new ToolError('Use a relative .md or .markdown path with no hidden directories or parent references.');
+  const parts = file.split(/[/\\]/);
+  if (parts[0] === '.') parts.shift();
+  if (!/\.(md|markdown)$/i.test(file) || !parts.every(portableName)) {
+    throw new ToolError('Use a relative .md or .markdown path without hidden, reserved or parent components.');
   }
   let path = root;
   for (const [index, part] of parts.entries()) {
     path = join(path, part);
     const stat = await lstat(path);
-    if (stat.isSymbolicLink() || !(index === parts.length - 1 ? stat.isFile() : stat.isDirectory())) {
-      throw new ToolError('Use a regular Markdown file and directories without symbolic links.');
+    const source = index === parts.length - 1;
+    if (stat.isSymbolicLink() || (source ? !stat.isFile() || stat.nlink > 1 : !stat.isDirectory())) {
+      throw new ToolError('Use a regular Markdown file without hard links, symbolic links or directory junctions.');
     }
   }
   return path;
@@ -71,8 +79,8 @@ async function renderDocument(args: z.infer<typeof renderArgs>, signal: AbortSig
   const dir = dirname(file);
   const formats = [...new Set(args.formats ?? ['pdf' as const])];
   const stem = args.output ?? basename(file, extname(file));
-  if (args.output && /\.(pdf|docx|md|markdown)$/i.test(stem)) {
-    throw new ToolError('Use a base name without a file extension for output.');
+  if (args.output && (!portableName(stem) || /\.(pdf|docx|md|markdown)$/i.test(stem))) {
+    throw new ToolError('Use a portable base name without a path, reserved name or file extension for output.');
   }
   const targets = formats.map((format) => join(dir, stem + '.' + format));
   for (const path of targets) {
@@ -104,7 +112,7 @@ async function renderDocument(args: z.infer<typeof renderArgs>, signal: AbortSig
       published.push(target);
     }
     return {
-      outputs: published.map((path) => relative(root, path)),
+      outputs: published.map((path) => relative(root, path).split(sep).join('/')),
       warnings: result.warnings.map((w) => localizeWarning(w, 'en')),
     };
   } catch (error) {

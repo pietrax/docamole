@@ -1,0 +1,44 @@
+name: Check extracted mdpress
+description: Verify the native launcher and both exports from the downloadable file
+runs:
+  using: composite
+  steps:
+    - name: Extract ZIP and launch from PowerShell
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $version = node -p "require('./package.json').version"
+        $file = "mdpress-$version.zip"
+        $actual = (Get-FileHash "release/$file" -Algorithm SHA256).Hash
+        if ($actual -ne (Get-Content "release/$file.sha256").Split(' ')[0]) { throw "Invalid checksum" }
+        $dest = Join-Path $env:RUNNER_TEMP 'mdpress portable'
+        Expand-Archive -LiteralPath "release/$file" -DestinationPath $dest
+        $app = Join-Path $dest "mdpress-$version"
+        $env:MDPRESS_HOME = Join-Path $dest 'demo home'
+        $env:PATH = "$app;$env:PATH"
+        if ((mdpress.cmd --version) -ne $version) { throw 'Unexpected version' }
+        mdpress.cmd doctor
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        mdpress.cmd render "$app\assets\sample.md" --offline -t report -f pdf,docx -o "$dest\sample report"
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        foreach ($ext in 'pdf', 'docx') {
+          if (!(Test-Path -LiteralPath "$dest\sample report.$ext")) { throw "Missing $ext" }
+        }
+        node scripts/smoke-platform.mjs "$app"
+    - name: Extract tarball and launch from the shell
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        version=$(node -p "require('./package.json').version")
+        file="mdpress-$version.tar.gz"
+        (cd release && shasum -a 256 -c "$file.sha256")
+        dest="$RUNNER_TEMP/mdpress portable"
+        mkdir -p "$dest"
+        tar -xzf "release/$file" -C "$dest"
+        app="$dest/mdpress-$version"
+        export MDPRESS_HOME="$dest/demo home" PATH="$app:$PATH"
+        test "$(mdpress --version)" = "$version"
+        mdpress doctor
+        mdpress render "$app/assets/sample.md" --offline -t report -f pdf,docx -o "$dest/sample report"
+        test -s "$dest/sample report.pdf" && test -s "$dest/sample report.docx"
+        node scripts/smoke-platform.mjs "$app"

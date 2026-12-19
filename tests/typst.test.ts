@@ -154,28 +154,30 @@ describe.runIf(hasTools)('real compilation with pandoc and typst', () => {
     const logo = join(dir, 'logo.png');
     await writeFile(logo, makePng(60, 20));
     await writeFile(join(dir, 'in.md'), md);
-    const template = buildTypstTemplate(ctx({ template: tpl(over), logoPath: logo, fallbackTitle: 'in', ...flags }));
+    const template = buildTypstTemplate(ctx({ template: tpl(over), logoPath: 'logo.png', fallbackTitle: 'in', ...flags }));
     await writeFile(join(dir, 'template.typ'), template);
     await run('pandoc', ['in.md', '-f', 'markdown', '-t', 'typst', '--template', 'template.typ', '-o', 'doc.typ'], {
       cwd: dir,
     });
-    await run('typst', ['compile', '--root', '/', 'doc.typ', 'doc.pdf'], { cwd: dir });
+    await run('typst', ['compile', '--root', '.', 'doc.typ', 'doc.pdf'], { cwd: dir });
     expect((await readFile(join(dir, 'doc.pdf'))).subarray(0, 4).toString()).toBe('%PDF');
   });
 
-  it('images.lua: absolute paths, missing images and unreachable remote images', async () => {
+  it('images.lua: local paths, missing images and unreachable remote images', async () => {
     const dir = join(await tempDir(), 'caf\u00e9 folder');
     await mkdir(join(dir, 'img'), { recursive: true });
     await writeFile(join(dir, 'img', 'p.png'), makePng(4, 4));
     await writeFile(join(dir, 'img', 'space one.png'), makePng(4, 4));
     const input = '![space](<img/space one.png>)\n\n![one](img/p.png)\n\n![missing](nope.png)\n\n![remote](http://127.0.0.1:9/x.png)\n';
+    const stage = process.platform === 'win32';
     const r = await run('pandoc', ['-f', 'markdown', '-t', 'typst', '--lua-filter', join(assetsDir, 'filters', 'images.lua')], {
       input,
-      env: { MDPRESS_BASE: dir, MDPRESS_WORKDIR: dir },
+      cwd: dir,
+      env: { MDPRESS_BASE: dir, MDPRESS_STAGE: stage ? '1' : '' },
     });
     const out = r.stdout.toString('utf8');
-    expect(out).toContain(join(dir, 'img', 'p.png'));
-    expect(out).toContain(join(dir, 'img', 'space one.png'));
+    expect(out).toContain(stage ? 'media-1.png' : join(dir, 'img', 'space one.png'));
+    expect(out).toContain(stage ? 'media-2.png' : join(dir, 'img', 'p.png'));
     expect(out).toContain('missing');
     expect(out).not.toContain('nope.png');
     expect(out).not.toContain('127.0.0.1');
@@ -211,6 +213,29 @@ describe('header and footer layout', () => {
 });
 
 describe('resolveTypstFont', () => {
+  it('prefers the requested defaults when available, preserving their installed names', () => {
+    const fonts = ['Arial', 'Consolas', 'Times New Roman', 'Georgia', 'Helvetica Neue', 'Menlo'];
+    expect(resolveTypstFont('helvetica neue', fonts)).toBe('Helvetica Neue');
+    expect(resolveTypstFont('Menlo', fonts)).toBe('Menlo');
+    expect(resolveTypstFont('Georgia', fonts)).toBe('Georgia');
+  });
+  it.each([
+    ['Arial', 'Consolas', 'Times New Roman'],
+    ['Liberation Sans', 'Liberation Mono', 'Liberation Serif'],
+    ['DejaVu Sans', 'DejaVu Sans Mono', 'DejaVu Serif'],
+    ['Libertinus Serif', 'DejaVu Sans Mono', 'Libertinus Serif'],
+  ])('uses the available families for body (%s), code (%s) and headings (%s)', (body, mono, heading) => {
+    const fonts = ['Libertinus Serif', heading, mono, body];
+    const out = buildTypstTemplate(ctx({ template: tpl({ fonts: { heading: 'Georgia' } }), fonts }));
+    expect(out).toContain(`#set text(font: ("${body}",)`);
+    expect(out).toContain(`#show raw: set text(font: ("${mono}",)`);
+    expect(out).toContain(`#show heading: set text(font: ("${heading}",)`);
+  });
+  it('keeps missing custom families and never selects an unavailable fallback', () => {
+    expect(resolveTypstFont('Brand Sans', ['Arial', 'Liberation Sans'])).toBe('Brand Sans');
+    expect(resolveTypstFont('Menlo', ['Arial'])).toBe('Menlo');
+    expect(resolveTypstFont('Georgia', [])).toBe('Georgia');
+  });
   it('keeps names Typst knows', () => {
     expect(resolveTypstFont('Arial', ['Arial', 'DM Sans 9pt'])).toBe('Arial');
   });

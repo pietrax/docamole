@@ -11,7 +11,8 @@ export const assetsDir = join(packageRoot, 'assets');
 export const webDistDir = join(packageRoot, 'dist', 'web');
 
 export function mdpressHome(): string {
-  return process.env.MDPRESS_HOME ?? join(homedir(), '.config', 'mdpress');
+  const override = process.env.MDPRESS_HOME;
+  return override ? resolve(override) : join(homedir(), '.config', 'mdpress');
 }
 
 export function userTemplatesDir(): string {

@@ -8,9 +8,50 @@ Design a template once in your browser. Apply it to a report from the command li
 
 [Markdown source](examples/fleet/fleet.md) · [PDF](examples/fleet/fleet.pdf) · [Word](examples/fleet/fleet.docx) · [Template ZIP](examples/fleet/fleet.zip) · [Reproduce the example](examples/fleet/)
 
-## Install on macOS
+## Installation
 
-The project doubles as its own Homebrew tap. Use the full Git URL when adding it.
+The CLI runs on Windows, Linux and macOS. The [release archives](https://github.com/pietrax/mdpress/releases/tag/v1.1.0) include the built app, its JavaScript packages, the web editor and examples. Keep the extracted folder together. There is no npm install step for these downloads.
+
+You need [Node.js](https://nodejs.org/en/download) 22.12+, [Pandoc](https://pandoc.org/installing.html) 3.1.2+ and [Typst](https://github.com/typst/typst/releases) 0.12+ on PATH for both output formats. Install the same fonts on each machine for consistent pagination. When a bundled template uses Helvetica Neue, Menlo or Georgia and that font is missing, mdpress tries local substitutes for the PDF.
+
+### Windows (PowerShell or Command Prompt)
+
+Install missing tools with their installers or use WinGet in PowerShell.
+
+```powershell
+winget install -e --id OpenJS.NodeJS.LTS
+winget install -e --id JohnMacFarlane.Pandoc
+winget install -e --id Typst.Typst
+```
+
+Download [mdpress-1.1.0.zip](https://github.com/pietrax/mdpress/releases/download/v1.1.0/mdpress-1.1.0.zip). Open a new PowerShell window in the download folder.
+
+```powershell
+Expand-Archive .\mdpress-1.1.0.zip -DestinationPath .
+cd .\mdpress-1.1.0
+.\mdpress.cmd doctor
+.\mdpress.cmd render .\assets\sample.md -t report -f pdf,docx --offline -o sample
+```
+
+For the remaining examples, add this folder to your user PATH or run `$env:Path = "$PWD;$env:Path"` for this session. You can then run `mdpress` from your project. The launcher works in both PowerShell and cmd.exe without WSL.
+
+### Linux or macOS (tarball)
+
+Install the tools above using your distribution's packages or upstream releases. Download [mdpress-1.1.0.tar.gz](https://github.com/pietrax/mdpress/releases/download/v1.1.0/mdpress-1.1.0.tar.gz) and run these commands in the download folder.
+
+```sh
+tar -xzf mdpress-1.1.0.tar.gz
+cd mdpress-1.1.0
+export PATH="$PWD:$PATH"
+mdpress doctor
+mdpress render assets/sample.md -t report -f pdf,docx --offline -o sample
+```
+
+Both examples write `sample.pdf` and `sample.docx` in the extracted folder. For future sessions, add the absolute path of this folder to PATH in your shell profile.
+
+### macOS (Homebrew)
+
+Homebrew installs the required tools as dependencies. Use the full Git URL to add the tap.
 
 ```sh
 brew tap pietrax/mdpress https://github.com/pietrax/mdpress.git
@@ -96,17 +137,16 @@ For a shared Git catalog, set `MDPRESS_TEMPLATES_DIR` to a dedicated checkout an
 
 ## Build from source
 
-Use Node.js 22.12 or later, Pandoc 3.1.2 or later and Typst 0.12 or later. macOS is the tested platform.
+Install Git and the [required tools](#installation). Run the same commands in PowerShell or a Unix shell.
 
 ```sh
-brew install node pandoc typst
 git clone https://github.com/pietrax/mdpress.git
 cd mdpress
 npm ci
 npm run build
-./bin/mdpress.js doctor
-./bin/mdpress.js render assets/sample.md -t report -f pdf,docx --offline
-./bin/mdpress.js serve
+node bin/mdpress.js doctor
+node bin/mdpress.js render assets/sample.md -t report -f pdf,docx --offline
+node bin/mdpress.js serve
 ```
 
 For development, run `npm run typecheck`, `npm run check:lang` and `npm test`. Use `npm run dev -- render assets/sample.md` to run the CLI directly from TypeScript. Translations are in `src/i18n/locales/` with English as the reference.

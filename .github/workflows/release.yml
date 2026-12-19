@@ -53,8 +53,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
+  archive:
     needs: verify
+    uses: ./.github/workflows/archives.yml
+
+  publish:
+    needs: [verify, archive]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -80,5 +84,5 @@ jobs:
               exit 1
             fi
           fi
-          gh release create "$TAG" release/*.tar.gz release/*.sha256 \
+          gh release create "$TAG" release/*.tar.gz release/*.zip release/*.sha256 \
             --target "$GITHUB_SHA" --title "mdpress $TAG" --notes-file "releases/$TAG.md"

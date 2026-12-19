@@ -8,7 +8,7 @@ trap 'rm -rf "$STAGE_ROOT"' EXIT
 STAGE="$STAGE_ROOT/mdpress-$VERSION"
 mkdir -p "$STAGE/docs" "$STAGE/scripts"
 npm run build
-cp -R bin dist templates assets skills examples releases package.json package-lock.json README.md LICENSE "$STAGE/"
+cp -R mdpress mdpress.cmd bin dist templates assets skills examples releases package.json package-lock.json README.md LICENSE "$STAGE/"
 cp -R docs/{agents,mcp,mermaid,offline,releasing,templates,variables}.md docs/media "$STAGE/docs/"
 cp scripts/demo.sh scripts/demo.typ "$STAGE/scripts/"
 npm ls --omit=dev --all --parseable > "$STAGE_ROOT/deps"
@@ -30,5 +30,9 @@ JS
 mkdir -p release
 export COPYFILE_DISABLE=1
 tar -czf "release/mdpress-$VERSION.tar.gz" -C "$STAGE_ROOT" "mdpress-$VERSION"
-(cd release && shasum -a 256 "mdpress-$VERSION.tar.gz" > "mdpress-$VERSION.tar.gz.sha256")
-cat "release/mdpress-$VERSION.tar.gz.sha256"
+(cd "$STAGE_ROOT" && zip -qXr "windows.zip" "mdpress-$VERSION")
+mv "$STAGE_ROOT/windows.zip" "release/mdpress-$VERSION.zip"
+for ext in tar.gz zip; do
+  (cd release && shasum -a 256 "mdpress-$VERSION.$ext" > "mdpress-$VERSION.$ext.sha256")
+  cat "release/mdpress-$VERSION.$ext.sha256"
+done

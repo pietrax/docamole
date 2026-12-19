@@ -1,28 +1,37 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { configPath, mdpressHome, packageRoot, userTemplatesDir } from '../src/core/paths.js';
 import { MdpressError, exitCodeFor } from '../src/core/errors.js';
 
-const saved = process.env.MDPRESS_HOME;
-afterEach(() => {
-  if (saved === undefined) delete process.env.MDPRESS_HOME;
-  else process.env.MDPRESS_HOME = saved;
-});
-
 describe('paths', () => {
+  beforeEach(() => {
+    vi.stubEnv('MDPRESS_HOME', undefined);
+    vi.stubEnv('MDPRESS_TEMPLATES_DIR', undefined);
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
   it('packageRoot is the package root', () => {
     expect(existsSync(join(packageRoot, 'package.json'))).toBe(true);
   });
   it('defaults to ~/.config/mdpress', () => {
-    delete process.env.MDPRESS_HOME;
     expect(mdpressHome()).toBe(join(homedir(), '.config', 'mdpress'));
   });
   it('MDPRESS_HOME overrides the root', () => {
-    process.env.MDPRESS_HOME = '/tmp/home';
-    expect(userTemplatesDir()).toBe('/tmp/home/templates');
-    expect(configPath()).toBe('/tmp/home/config.json');
+    const root = join(tmpdir(), 'mdpress home');
+    vi.stubEnv('MDPRESS_HOME', root);
+    expect(userTemplatesDir()).toBe(join(root, 'templates'));
+    expect(configPath()).toBe(join(root, 'config.json'));
+  });
+  it('resolves relative overrides and falls back on empty values', () => {
+    vi.stubEnv('MDPRESS_HOME', 'workspace/config');
+    vi.stubEnv('MDPRESS_TEMPLATES_DIR', 'workspace/team');
+    expect(userTemplatesDir()).toBe(resolve('workspace', 'team'));
+    expect(configPath()).toBe(resolve('workspace', 'config', 'config.json'));
+    vi.stubEnv('MDPRESS_HOME', '');
+    vi.stubEnv('MDPRESS_TEMPLATES_DIR', '');
+    expect(userTemplatesDir()).toBe(join(homedir(), '.config', 'mdpress', 'templates'));
   });
 });
 

@@ -1,6 +1,6 @@
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, extname, join, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, extname, join, resolve, sep } from 'node:path';
 import { Catalog, isSelfContainedSvg } from './catalog.js';
 import { defaultTemplateRef } from './config.js';
 import { assertDeps } from './deps.js';
@@ -112,10 +112,20 @@ function readerArgs(req: RenderRequest, meta: DocMeta): string[] {
   ];
 }
 
+// A Typst project cannot span drive letters. The Windows image filter stages
+// assets under the render folder, where both writers can use portable names.
+function stageMedia(req: RenderRequest): boolean {
+  return Boolean(req.offline) || process.platform === 'win32';
+}
+
+function imageEnv(req: RenderRequest) {
+  return { MDPRESS_BASE: req.baseDir, MDPRESS_STAGE: stageMedia(req) ? '1' : '' };
+}
+
 async function renderTypst(req: RenderRequest, meta: DocMeta, eff: EffectiveOptions, work: string, kind: 'pdf' | 'png') {
   const template = buildTypstTemplate({
     template: req.template,
-    logoPath: req.logoPath && req.offline ? basename(req.logoPath) : req.logoPath,
+    logoPath: req.logoPath && stageMedia(req) ? basename(req.logoPath) : req.logoPath,
     variables: meta.variables,
     cover: eff.cover,
     toc: eff.toc,
@@ -127,10 +137,11 @@ async function renderTypst(req: RenderRequest, meta: DocMeta, eff: EffectiveOpti
     'pandoc',
     [...readerArgs(req, meta), '-t', 'typst', '--template', 'template.typ',
       ...(req.offline ? [] : ['--lua-filter', FILTERS.images]), '-o', 'doc.typ'],
-    { cwd: work, env: { MDPRESS_BASE: req.baseDir, MDPRESS_WORKDIR: work } },
+    { cwd: work, env: imageEnv(req) },
   );
   const out = kind === 'pdf' ? 'doc.pdf' : 'page.png';
-  const args = ['compile', '--root', req.offline ? '.' : '/', 'doc.typ', out];
+  // Keep the original file context for Unix SVGs with relative dependencies.
+  const args = ['compile', '--root', stageMedia(req) ? '.' : '/', 'doc.typ', out];
   if (kind === 'png') args.push('--pages', '1', '--format', 'png', '--ppi', '48');
   const typst = await run('typst', args, { cwd: work });
   return { data: await readFile(join(work, out)), warnings: collectWarnings(pandoc.stderr, typst.stderr) };
@@ -163,12 +174,16 @@ async function renderDocx(req: RenderRequest, meta: DocMeta, eff: EffectiveOptio
     logo,
   });
   await writeFile(join(work, 'reference.docx'), reference);
+  const resourcePath = stageMedia(req) ? '.' : req.mermaid ? ['.', req.baseDir].join(delimiter) : req.baseDir;
+  const coverLogo = eff.cover && template.cover.showLogo && rasterLogoPath ? rasterLogoPath : '';
   const args = [
     ...readerArgs(req, meta), '-t', 'docx',
     '--reference-doc', 'reference.docx',
+    // Stage document assets first, before docx.lua adds the prepared logo.
+    ...(!req.offline && stageMedia(req) ? ['--lua-filter', FILTERS.images] : []),
     '--lua-filter', FILTERS.docx,
     ...(req.offline ? ['--lua-filter', FILTERS.offline] : []),
-    `--resource-path=${req.offline ? '.' : req.baseDir}`,
+    `--resource-path=${resourcePath}`,
     '-o', 'out.docx',
   ];
   if (template.headings.numbered) args.push('--number-sections');
@@ -176,9 +191,10 @@ async function renderDocx(req: RenderRequest, meta: DocMeta, eff: EffectiveOptio
   const pandoc = await run('pandoc', args, {
     cwd: work,
     env: {
+      ...imageEnv(req),
       MDPRESS_COVER: eff.cover ? '1' : '',
       MDPRESS_TOC: eff.toc ? '1' : '',
-      MDPRESS_LOGO: eff.cover && template.cover.showLogo && rasterLogoPath ? rasterLogoPath : '',
+      MDPRESS_LOGO: stageMedia(req) ? basename(coverLogo) : coverLogo,
       MDPRESS_LOGO_HEIGHT: `${template.logo.height * 2}mm`,
       MDPRESS_FIELDS: template.cover.fields.length > 0 ? template.cover.fields.join(',') : 'none',
       MDPRESS_FALLBACK_TITLE: req.fallbackTitle,
@@ -205,14 +221,14 @@ export async function render(req: RenderRequest): Promise<RenderResult> {
     if (req.offline) {
       const { prepareOffline } = await import('./offline.js');
       input = await prepareOffline(input, req.pasted ? work : req.baseDir, work);
-      if (req.logoPath) {
-        const logoPath = join(work, 'brand' + extname(req.logoPath).toLowerCase());
-        await copyFile(req.logoPath, logoPath);
-        req = { ...req, logoPath };
-      }
     } else if (req.mermaid) {
       const { prepareMermaid } = await import('./mermaid.js');
       input = await prepareMermaid(input, work);
+    }
+    if (req.logoPath && stageMedia(req)) {
+      const logoPath = join(work, 'brand' + extname(req.logoPath).toLowerCase());
+      await copyFile(req.logoPath, logoPath);
+      req = { ...req, logoPath };
     }
     if (meta.variables) await writeFile(join(work, 'variables.json'), JSON.stringify(meta.variables));
     await writeFile(join(work, 'input.md'), input);

@@ -1,4 +1,5 @@
 import { beforeEach, expect, it } from 'vitest';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import JSZip from 'jszip';
 import { Catalog } from '../src/core/catalog.js';
@@ -87,7 +88,6 @@ it('rejects a logo larger than 2 MB', async () => {
 
 it('avoids stray non-template folders named like the slug', async () => {
   // Create an existing non-template folder with slug 'test'
-  const { mkdir } = await import('node:fs/promises');
   await mkdir(join(catalog.opts.userDir, 'test'), { recursive: true });
 
   // Import a template with slug 'test' should assign a different slug
@@ -95,4 +95,17 @@ it('avoids stray non-template folders named like the slug', async () => {
   zip.file('template.json', JSON.stringify({ slug: 'test', name: 'Test' }));
   const imported = await catalog.importZip(await zip.generateAsync({ type: 'nodebuffer' }));
   expect(imported.template.slug).toBe('test-2');
+});
+
+it('imports Windows-edited manifests without replacing differently cased folders or using device names', async () => {
+  const dir = join(catalog.opts.userDir, 'TEAM');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'notes'), 'keep');
+  for (const slug of ['team', 'nul']) {
+    const zip = new JSZip();
+    zip.file('template.json', '\uFEFF' + JSON.stringify({ slug, name: 'Team' }) + '\r\n');
+    const imported = await catalog.importZip(await zip.generateAsync({ type: 'nodebuffer' }));
+    expect(imported.template.slug).toBe(slug + '-2');
+  }
+  expect(await readFile(join(dir, 'notes'), 'utf8')).toBe('keep');
 });

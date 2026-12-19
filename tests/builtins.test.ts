@@ -27,7 +27,7 @@ describe('template built-in', () => {
 
   it('report has the logo and the cover', async () => {
     const report = (await builtins()).find((e) => e.template.slug === 'report');
-    expect(report?.logoPath).toMatch(/report\/logo\.png$/);
+    expect(report?.logoPath).toBe(join(builtinTemplatesDir, 'report', 'logo.png'));
     expect(report?.template.cover.enabled).toBe(true);
   });
 

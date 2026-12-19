@@ -28,7 +28,7 @@ const WORD_RE = new RegExp(`(?<![\\p{L}])(${WORDS.join('|')})(?![\\p{L}])`, 'giu
 const ACCENT_RE = /[\p{L}]*[àèéìòù][\p{L}]*/giu;
 
 function* files(path) {
-  const abs = join(ROOT, path);
+  const abs = resolve(ROOT, path);
   let stat;
   try {
     stat = statSync(abs);
@@ -51,8 +51,8 @@ for (const target of targets) {
     process.exit(1);
   }
   for (const file of files(relative(ROOT, resolve(ROOT, target)))) {
-    if (EXCLUDED.has(file)) continue;
-    readFileSync(join(ROOT, file), 'utf8').split('\n').forEach((line, i) => {
+    if (EXCLUDED.has(file.replaceAll('\\', '/'))) continue;
+    readFileSync(resolve(ROOT, file), 'utf8').split('\n').forEach((line, i) => {
       for (const m of line.matchAll(WORD_RE)) hits.push(`${file}:${i + 1}: ${m[0]}`);
       for (const m of line.matchAll(ACCENT_RE)) hits.push(`${file}:${i + 1}: ${m[0]}`);
     });

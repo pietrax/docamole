@@ -4,10 +4,10 @@ Give an assistant two tools to discover installed templates and turn an existing
 Markdown file into new PDF and Word documents. The client starts `mdpress mcp`
 over standard input and output. It does not need a web server, port or API key.
 
-Run `mdpress doctor` in the same environment first. Keep the executable, Pandoc
+Run `mdpress doctor` in the same environment first. Keep Node.js, Pandoc
 and Typst on the client's PATH. When using a source checkout, build once with
-`npm run build` and substitute the absolute path to `bin/mdpress.js` for
-`mdpress` in the configuration.
+`npm run build` and run `node` with the absolute path to `bin/mdpress.js` and
+`mcp` as separate arguments.
 
 ## Connect a client
 
@@ -23,6 +23,17 @@ args = ["mcp"]
 cwd = "/path/to/project"
 ```
 
+On Windows, a client that starts executables directly can run the JavaScript
+entry point with Node.js. This also works for an extracted release. Replace
+both paths with the actual installation and project directories.
+
+```toml
+[mcp_servers.mdpress]
+command = "node"
+args = ["C:/Tools/mdpress/bin/mdpress.js", "mcp"]
+cwd = "C:/Work/Review"
+```
+
 For a user-wide setup that follows the client's working directory instead,
 run `codex mcp add mdpress -- mdpress mcp`. See the
 [Codex MCP configuration guide](https://developers.openai.com/codex/mcp/).
@@ -34,6 +45,12 @@ this registration private to your account in this project.
 
 ```sh
 claude mcp add --env MDPRESS_MCP_ROOT="$PWD" --transport stdio mdpress -- mdpress mcp
+```
+
+For a Windows release in `C:\Tools\mdpress`, use PowerShell.
+
+```powershell
+claude mcp add --env "MDPRESS_MCP_ROOT=$PWD" --transport stdio mdpress -- node "C:\Tools\mdpress\bin\mdpress.js" mcp
 ```
 
 See the [Claude Code MCP guide](https://code.claude.com/docs/en/mcp).
@@ -80,9 +97,14 @@ the new template before updating the pin.
 - The document root is `MDPRESS_MCP_ROOT` when set. Otherwise it is the server
   process's working directory. Pick a trusted project and keep it stable during
   rendering. The client cannot change this root through tool arguments.
-- Use project-relative paths such as `reports/monthly.md`, with forward slashes.
-  Only regular `.md` and `.markdown` files are accepted. Absolute paths, hidden
-  components, parent references and symbolic links are rejected.
+- Use project-relative paths such as `reports/monthly.md`. The server accepts
+  either slash direction and returns forward slashes on every platform.
+  Only regular `.md` and `.markdown` files are accepted. Input paths cannot
+  contain parent references, hidden components, symbolic links or directory
+  junctions. Source files with multiple hard links are rejected.
+- For portability, file and output names cannot include drive letters, UNC
+  paths, Windows device names such as `NUL` or `COM1`, special characters
+  reserved by Windows, or a trailing dot or space.
 - Output files go beside the source. Supply a new base name without a path or
   extension to create a revision. The tool refuses existing destinations and
   requires a filesystem that supports hard links.

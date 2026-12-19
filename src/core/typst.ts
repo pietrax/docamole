@@ -12,16 +12,27 @@ export interface TypstContext {
   fonts?: readonly string[];
 }
 
-/**
- * Typst names variable fonts after their default instance (e.g. "DM Sans 9pt"), while Word and the
- * system call the family "DM Sans". Returns the name Typst knows, or the input unchanged.
- */
+// Only substitute families used by the bundled templates. A minimal Typst
+// installation may offer only Libertinus Serif for proportional text.
+const DEFAULT_FONT_FALLBACKS = new Map<string, string[]>([
+  ['helvetica neue', ['Arial', 'Liberation Sans', 'Segoe UI', 'Noto Sans', 'DejaVu Sans', 'Libertinus Serif']],
+  ['menlo', ['Consolas', 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Courier New']],
+  ['georgia', ['Times New Roman', 'Liberation Serif', 'Noto Serif', 'DejaVu Serif', 'Libertinus Serif']],
+]);
+
+/** Match Typst's name, including variable fonts such as "DM Sans 9pt". */
 export function resolveTypstFont(name: string, available: readonly string[]): string {
   const wanted = name.trim().toLowerCase();
   const exact = available.find((f) => f.toLowerCase() === wanted);
   if (exact) return exact;
   const variant = available.find((f) => f.toLowerCase().startsWith(`${wanted} `));
-  return variant ?? name;
+  if (variant) return variant;
+  for (const candidate of DEFAULT_FONT_FALLBACKS.get(wanted) ?? []) {
+    const installed = available.find((f) => f.toLowerCase() === candidate.toLowerCase());
+    if (installed) return installed;
+  }
+  // Keep the original name so Typst can warn about a missing custom font.
+  return name;
 }
 
 function fontList(name: string, ctx: TypstContext): string {

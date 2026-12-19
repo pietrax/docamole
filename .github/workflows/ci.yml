@@ -1,12 +1,17 @@
 name: ci
 on:
   push:
+    branches-ignore: ['release/v*']
   pull_request:
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -15,19 +20,39 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: brew install pandoc typst
+      - uses: ./.github/actions/setup-tools
       - run: npm ci
       - run: npm run typecheck
       - run: npm run check:lang
       - run: npm test
-      - run: ruby -c Formula/mdpress.rb
-      - run: ./scripts/package.sh
-      - run: ./scripts/smoke-tarball.sh release/mdpress-*.tar.gz
-      - name: Check Mermaid with a real browser
+      - if: runner.os != 'macOS'
+        run: npm run build
+      - if: runner.os == 'macOS'
         run: |
-          npm install --prefix "$RUNNER_TEMP/mermaid" --no-fund --no-audit @mermaid-js/mermaid-cli@11.12.0
-          export PATH="$RUNNER_TEMP/mermaid/node_modules/.bin:$PATH"
-          printf '%s\n' '# Review' '' '```mermaid' 'flowchart LR' '  Draft --> Review' '```' > "$RUNNER_TEMP/diagram.md"
-          ./bin/mdpress.js render "$RUNNER_TEMP/diagram.md" --mermaid -f pdf,docx
-          test -s "$RUNNER_TEMP/diagram.pdf"
-          unzip -Z1 "$RUNNER_TEMP/diagram.docx" | grep -q '^word/media/.*\.png$'
+          ruby -c Formula/mdpress.rb
+          ./scripts/package.sh
+          ./scripts/smoke-tarball.sh release/mdpress-*.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS' && github.event_name == 'pull_request'
+        with:
+          name: mdpress-release
+          path: release/*
+          if-no-files-found: error
+          retention-days: 1
+      - name: Install Mermaid CLI
+        shell: pwsh
+        run: |
+          $prefix = Join-Path $env:RUNNER_TEMP 'mermaid'
+          npm install --prefix "$prefix" --no-fund --no-audit '@mermaid-js/mermaid-cli@11.12.0'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Join-Path $prefix 'node_modules/.bin' >> $env:GITHUB_PATH
+          if ($IsLinux) {
+            "PUPPETEER_EXECUTABLE_PATH=$(Get-Command google-chrome | Select-Object -ExpandProperty Source)" >> $env:GITHUB_ENV
+          }
+      - name: Check CLI, MCP and Mermaid in a real browser
+        run: node scripts/smoke-platform.mjs . --mermaid
+
+  archive:
+    if: github.event_name == 'pull_request'
+    needs: test
+    uses: ./.github/workflows/archives.yml

@@ -24,8 +24,11 @@ describe.runIf(hasTools)('offline rendering', () => {
     await writeFile(join(base, 'img', 'drawing.svg'), SVG_LOGO);
     await writeFile(join(base, 'img', 'wrong.png'), 'Not a PNG');
     await writeFile(join(root, 'other.png'), makePng(20, 10));
-    await symlink(join(root, 'other.png'), join(base, 'link.png'));
-    await symlink(root, join(base, 'linked'), 'dir');
+    // A junction is possible without Windows developer mode or administrator privileges.
+    const windows = process.platform === 'win32';
+    if (windows) await symlink(root, join(base, 'link.png'), 'junction');
+    else await symlink(join(root, 'other.png'), join(base, 'link.png'));
+    await symlink(root, join(base, 'linked'), windows ? 'junction' : 'dir');
     catalog = new Catalog({ builtinDir: builtinTemplatesDir, userDir: join(root, 'templates') });
     await catalog.duplicate('report', 'vector', 'Vector report');
     await catalog.setLogo('vector', SVG_LOGO, 'svg');

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { Catalog } from '../src/core/catalog.js';
 import { builtinTemplatesDir } from '../src/core/paths.js';
 import { t } from '../src/i18n/index.js';
@@ -11,15 +11,19 @@ import { parseTemplate } from '../src/core/theme.js';
 import { hasTools, makePng, pdfPageCount, SVG_LOGO, svgLinking, tempDir, unzipText } from './helpers.js';
 
 describe('outputPaths', () => {
+  const input = resolve('a', 'doc.md');
+  const expected = (stem: string) => ({ pdf: stem + '.pdf', docx: stem + '.docx' });
   it('without -o writes next to the md file', () => {
-    expect(outputPaths('/a/doc.md')).toEqual({ pdf: '/a/doc.pdf', docx: '/a/doc.docx' });
+    expect(outputPaths(input)).toEqual(expected(resolve('a', 'doc')));
   });
   it('-o with or without an extension', () => {
-    expect(outputPaths('/a/doc.md', '/b/report.pdf')).toEqual({ pdf: '/b/report.pdf', docx: '/b/report.docx' });
-    expect(outputPaths('/a/doc.md', '/b/report')).toEqual({ pdf: '/b/report.pdf', docx: '/b/report.docx' });
+    expect(outputPaths(input, resolve('b', 'report.pdf'))).toEqual(expected(resolve('b', 'report')));
+    expect(outputPaths(input, resolve('b', 'report'))).toEqual(expected(resolve('b', 'report')));
   });
   it('-o ending with / is a folder', () => {
-    expect(outputPaths('/a/doc.md', '/b/out/')).toEqual({ pdf: '/b/out/doc.pdf', docx: '/b/out/doc.docx' });
+    for (const suffix of new Set([sep, '/'])) {
+      expect(outputPaths(input, resolve('b', 'out') + suffix)).toEqual(expected(resolve('b', 'out', 'doc')));
+    }
   });
 });
 

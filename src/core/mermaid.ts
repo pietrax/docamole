@@ -1,20 +1,45 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { imageSizeFromFile } from 'image-size/fromFile';
 import { MdpressError } from './errors.js';
 
 const execute = promisify(execFile);
 
+/** Locate the JavaScript entry point next to an npm shim without executing cmd.exe. */
+export async function windowsMermaidEntry(path: string): Promise<string> {
+  for (const raw of path.split(';')) {
+    const bin = raw.trim().replace(/^"(.*)"$/, '$1');
+    if (!isAbsolute(bin) || !(await stat(join(bin, 'mmdc.cmd')).catch(() => null))?.isFile()) continue;
+    // Global npm places shims next to node_modules. Local shims live in node_modules/.bin.
+    const modules = basename(bin).toLowerCase() === '.bin' ? resolve(bin, '..') : join(bin, 'node_modules');
+    const pkg = join(modules, '@mermaid-js', 'mermaid-cli');
+    try {
+      const manifest = JSON.parse(await readFile(join(pkg, 'package.json'), 'utf8'));
+      const entry = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.mmdc;
+      if (manifest.name !== '@mermaid-js/mermaid-cli' || typeof entry !== 'string') continue;
+      const file = resolve(pkg, entry);
+      const rel = relative(pkg, file);
+      if (!isAbsolute(rel) && !rel.startsWith('..' + sep) && /\.[cm]?js$/i.test(file) && (await stat(file)).isFile()) return file;
+    } catch {
+      // An incomplete installation must not hide a valid npm installation later on PATH.
+    }
+  }
+  throw new MdpressError('errors.mermaidMissing', 'DEPENDENCY_MISSING');
+}
+
 async function diagram(source: string, dir: string, index: number): Promise<string> {
   const input = `diagram-${index}.mmd`;
   const output = `diagram-${index}.png`;
   const path = join(dir, output);
   await writeFile(join(dir, input), source);
+  const command = process.platform === 'win32' ? process.execPath : 'mmdc';
+  const args = ['-i', input, '-o', output, '-c', 'config.json', '-s', '2'];
+  if (process.platform === 'win32') args.unshift(await windowsMermaidEntry(process.env.PATH ?? process.env.Path ?? ''));
   try {
     // Neither the source nor any user-supplied arguments pass through a shell.
-    await execute('mmdc', ['-i', input, '-o', output, '-c', 'config.json', '-s', '2'], {
+    await execute(command, args, {
       cwd: dir,
       timeout: 45_000,
       maxBuffer: 1024 * 1024,
@@ -31,7 +56,8 @@ async function diagram(source: string, dir: string, index: number): Promise<stri
   }
   // Limit portrait diagrams too. Pandoc maps a percentage to the document's text width.
   const width = Math.max(1, Math.round(95 * Math.min(1, size.width / size.height)));
-  return `![](<${encodeURI(path).replaceAll('#', '%23').replaceAll('?', '%3F')}>){width=${width}%}`;
+  // Both converters run in the work directory. Keep drive letters and backslashes out of the Markdown.
+  return `![](<${basename(dir)}/${output}>){width=${width}%}`;
 }
 
 /**

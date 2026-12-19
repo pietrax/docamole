@@ -11,6 +11,8 @@ npm install -g @mermaid-js/mermaid-cli
 mmdc --version
 ```
 
+On Windows, run `npm.cmd install -g @mermaid-js/mermaid-cli` and check `where.exe mmdc.cmd`. mdpress finds the npm package beside the global shim or through a local `node_modules\.bin` on `PATH`. It launches the package's JavaScript entry point directly with Node, keeping diagram text out of the command shell. On macOS and Linux, mdpress runs the `mmdc` executable on `PATH`.
+
 Save this example as `review.md`.
 
 ````markdown

@@ -6,7 +6,10 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { stageFiles } from '../desktop/stage.mjs';
 
-test('a production-only staged copy serves the UI and built-in catalog independently', async t => {
+// Staging asks npm for the production dependency tree, so it needs npm's own CLI.
+const skip = !process.env.npm_execpath && 'run through npm run desktop:test, which provides npm_execpath';
+
+test('a production-only staged copy serves the UI and built-in catalog independently', { skip }, async t => {
   const tmp = await mkdtemp(join(tmpdir(), 'docamole-staging-'));
   const dir = join(tmp, 'app');
   process.env.DOCAMOLE_HOME = tmp;

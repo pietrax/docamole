@@ -25,15 +25,15 @@
     "desktop:test": "npm run build && vitest run desktop team && node --test tests/desktop-shell.test.mjs tests/desktop-stage.test.mjs tests/desktop-apple.test.mjs"
   },
   "dependencies": {
-    "@fastify/static": "^10.1.5",
+    "@fastify/static": "^11.0.0",
     "commander": "^15.0.0",
-    "fastify": "^5.12.5",
+    "fastify": "^5.12.10",
     "image-size": "^2.0.4",
     "jszip": "^3.10.2",
     "nanoid": "^6.0.1",
     "open": "^11.0.4",
     "yaml": "^2.9.1",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",
@@ -42,10 +42,10 @@
     "@vitejs/plugin-react": "^6.1.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "source-map-js": "^1.2.1",
+    "source-map-js": "^1.3.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.3.1",
+    "vite": "^8.4.4",
     "vitest": "^5.0.3"
   },
   "repository": {

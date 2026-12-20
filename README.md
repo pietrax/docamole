@@ -1,20 +1,35 @@
 <p align="center">
-  <img src="assets/brand/docamole.png" width="148" alt="Docamole, a smiling avocado holding a document">
+  <img src="assets/brand/docamole.png" width="108" alt="Docamole, a smiling avocado holding a document">
 </p>
 <h1 align="center">Docamole 3.0</h1>
-<p align="center"><strong>Freshly squeezed documents.</strong></p>
+<p align="center"><strong>Turn Markdown into editable Word documents and branded PDFs.</strong></p>
 <p align="center">
-  <strong><a href="#desktop-preview">Get the desktop preview</a></strong> ·
   <a href="https://docamole.dev/?utm_source=github&amp;utm_medium=referral&amp;utm_campaign=docamole_3#playground">Try it in your browser</a> ·
-  <a href="#cli-and-local-web-editor">Install the CLI</a> ·
+  <a href="#installation">Installation</a> ·
   <a href="#keep-the-team-on-the-same-revision">Team templates</a> ·
   <a href="#automate-a-report-on-github">GitHub Action</a> ·
   <a href="#use-with-agents">AI agents</a>
 </p>
 
-**Turn Markdown into an editable Word document for review and a branded PDF for delivery.**
+## Download Docamole Desktop
 
-In **Docamole Desktop 3.0.0-alpha.1**, drop a batch of Markdown files, pick a template and export both formats on your computer. Set your logo, fonts, colors, headers and footers once, then share the template with your team.
+**3.0.0-alpha.1** · Prebuilt apps for macOS and Windows · [Setup instructions](#desktop-preview)
+
+| Download | Size | Signing |
+| --- | ---: | --- |
+| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17382255365)** | 121 MiB | Signed by TMR S.r.l. and notarized by Apple |
+| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17381699088)** | 128 MiB | Signed by TMR S.r.l. and notarized by Apple |
+| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17380859091)** | 162 MiB | Unsigned preview |
+
+Sign in to GitHub to download these builds. The links expire on **27 December 2026**. [Find newer desktop builds](https://github.com/pietrax/docamole/actions?query=workflow%3A%22Desktop+preview%22+branch%3Afeature%2Fv3-desktop+is%3Asuccess).
+
+**Stable CLI and integrations · 2.0.0**
+
+[↓ Windows ZIP](https://github.com/pietrax/docamole/releases/download/v2.0.0/docamole-2.0.0.zip) · [↓ Linux and macOS tar.gz](https://github.com/pietrax/docamole/releases/download/v2.0.0/docamole-2.0.0.tar.gz) · [↓ MCP bundle](https://github.com/pietrax/docamole/releases/download/v2.0.0/docamole-2.0.0.mcpb) · [Release notes and checksums](https://github.com/pietrax/docamole/releases/tag/v2.0.0)
+
+## See it in action
+
+Drop a batch of Markdown files into Desktop, pick a template and export both formats on your computer. Set your logo, fonts, colors, headers and footers once, then share the template with your team.
 
 ![A Markdown fleet report becomes a PDF and an editable Word document](docs/media/docamole.gif)
 
@@ -29,18 +44,10 @@ Want to try a few lines first? The [browser playground](https://docamole.dev/#pl
 Desktop runs on macOS and Windows. On Linux, use the [CLI and local web editor](#cli-and-local-web-editor).
 
 1. Install [Pandoc](https://pandoc.org/installing.html) 3.1.2+ and [Typst](https://github.com/typst/typst/releases) 0.12+ on your `PATH`. On macOS with Homebrew, run `brew install pandoc typst`. Desktop includes its own runtime, so you can skip Node.js.
-2. Sign in to GitHub, choose the latest [successful Desktop preview build](https://github.com/pietrax/docamole/actions?query=workflow%3A%22Desktop+preview%22+branch%3Afeature%2Fv3-desktop+is%3Asuccess) and scroll to **Artifacts**.
-3. Download the artifact for your computer. Unpack the download, then extract the app ZIP inside it. The accompanying `.sha256` file covers that inner ZIP.
+2. [Download the ZIP for your computer](#download-docamole-desktop). Unpack the download, then extract the app ZIP inside it. The accompanying `.sha256` file covers that inner ZIP.
+3. On macOS, move `Docamole.app` to Applications and open it. On Windows, keep the extracted folder together and launch `Docamole.exe`.
 
-| Computer | GitHub artifact | Open |
-| --- | --- | --- |
-| Mac with Apple silicon | `docamole-macos-arm64-notarized` | `Docamole.app` |
-| Mac with Intel processor | `docamole-macos-x64-notarized` | `Docamole.app` |
-| Windows x64 | `docamole-windows-x64-preview` | `Docamole.exe` in the extracted folder |
-
-Mac builds ending in `-notarized` are signed by TMR S.r.l., notarized by Apple and verified with Gatekeeper after extraction. Mac `-preview` builds are for testing. **The Windows preview is unsigned.**
-
-Artifacts expire after seven days. If the file you need is missing, [build the preview from source](#build-from-source).
+GitHub keeps desktop builds for seven days. For a newer build, open a [successful run](https://github.com/pietrax/docamole/actions?query=workflow%3A%22Desktop+preview%22+branch%3Afeature%2Fv3-desktop+is%3Asuccess) and scroll to **Artifacts**. Choose `docamole-macos-arm64-notarized` for Apple silicon, `docamole-macos-x64-notarized` for Intel or `docamole-windows-x64-preview` for Windows. If the files have expired, [build from source](#build-from-source).
 
 ### CLI and local web editor
 

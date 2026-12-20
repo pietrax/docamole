@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { packager } from '@electron/packager';
 import icons from 'png2icons';
+import { signApp } from './apple.mjs';
 import { stageFiles } from './stage.mjs';
 import app from './package.json' with { type: 'json' };
 import { tmpdir } from 'node:os';
@@ -53,8 +54,8 @@ async function bundle(tmp) {
     dir, out: join(tmp, 'bundles'), icon, platform, arch, asar: false, prune: false,
   });
   const macApp = join(output, 'Docamole.app');
-  // Local ad hoc signature only. Release signing and notarization require the publisher's identity.
-  if (mac) run('codesign', ['--force', '--deep', '--sign', '-', macApp]);
+  // Apple credentials are only available to a separate, protected job.
+  if (mac) signApp(macApp, 'preview');
   const destination = join(root, 'release/desktop');
   await mkdir(destination, { recursive: true });
   const file = 'docamole-' + app.version + '-' + (mac ? 'macos' : 'windows') + '-' + arch + '.zip';

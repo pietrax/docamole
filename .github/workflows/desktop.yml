@@ -2,6 +2,11 @@ name: Desktop preview
 
 on:
   workflow_dispatch:
+    inputs:
+      require_apple_signing:
+        description: Fail if Apple credentials are unavailable
+        type: boolean
+        default: true
   push:
     branches: [feature/v3-desktop]
 
@@ -38,7 +43,112 @@ jobs:
         run: npm --prefix desktop run package
       - uses: actions/upload-artifact@v7
         with:
-          name: docamole-${{ matrix.target }}
+          name: docamole-${{ matrix.target }}-preview
           path: release/desktop/*
+          if-no-files-found: error
+          retention-days: 7
+
+  apple-configuration:
+    name: Check Apple signing configuration
+    if: github.repository == 'pietrax/docamole' && github.ref == 'refs/heads/feature/v3-desktop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: apple-signing
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        name: Require a complete configuration before signing
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 != '' }}
+          PASS: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          KEY: ${{ secrets.APPLE_API_KEY_BASE64 != '' }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID != '' }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER_ID != '' }}
+          TEAM: ${{ vars.APPLE_TEAM_ID != '' }}
+          REQUIRED: ${{ inputs.require_apple_signing || vars.APPLE_SIGNING_REQUIRED == 'true' }}
+        run: |
+          set -euo pipefail
+          configured=0
+          for present in "$CERT" "$PASS" "$KEY" "$KEY_ID" "$ISSUER"; do
+            if [[ "$present" == true ]]; then ((configured+=1)); fi
+          done
+          if [[ "$configured" == 0 && "$REQUIRED" != true ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Preview only. Apple signing secrets are absent."
+            echo "### Preview only. Apple signing and notarization were skipped because the apple-signing environment has no credentials." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$configured" == 5 && "$TEAM" == true ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Apple signing requires APPLE_TEAM_ID and all five environment secrets. See docs/apple-signing.md."
+            exit 1
+          fi
+
+  apple-distribution:
+    name: Sign and notarize ${{ matrix.target }}
+    needs: [package, apple-configuration]
+    if: needs.apple-configuration.outputs.ready == 'true'
+    environment: apple-signing
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            target: macos-arm64
+          - os: macos-26-intel
+            target: macos-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: docamole-${{ matrix.target }}-preview
+          path: input
+      - name: Verify the preview from this run
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./desktop/package.json').version")
+          name="docamole-$version-$TARGET"
+          echo "BASENAME=$name" >> "$GITHUB_ENV"
+          (cd input && shasum -a 256 -c "$name.zip.sha256")
+          ditto -x -k "input/$name.zip" work
+          codesign --verify --deep --strict work/Docamole.app
+      - name: Sign nested code and app with Developer ID Application
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: node desktop/apple.mjs sign work/Docamole.app
+      - name: Submit to Apple and staple the accepted ticket
+        env:
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: node desktop/apple.mjs notarize work/Docamole.app
+      - name: Verify Developer ID, ticket and Gatekeeper from the final ZIP
+        run: |
+          set -euo pipefail
+          mkdir notarized
+          zip="$BASENAME-notarized.zip"
+          ditto -c -k --keepParent work/Docamole.app "notarized/$zip"
+          ditto -x -k "notarized/$zip" verified
+          node desktop/apple.mjs verify verified/Docamole.app
+          (cd notarized && shasum -a 256 "$zip" > "$zip.sha256")
+      - uses: ./.github/actions/setup-tools
+      - name: Test PDF and Word from the notarized app
+        run: verified/Docamole.app/Contents/MacOS/Docamole --smoke-test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: docamole-${{ matrix.target }}-notarized
+          path: notarized/*
           if-no-files-found: error
           retention-days: 7

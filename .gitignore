@@ -22,3 +22,10 @@ template-da-docx/
 docs/articolo-medium.md
 docs/medium-article-en.md
 docs/pubblicazione-homebrew.md
+
+# Developer ID and Apple notarization credentials
+*.p12
+*.pfx
+*.p8
+*.keychain-db
+*.certSigningRequest

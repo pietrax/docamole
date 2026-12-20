@@ -1,0 +1,40 @@
+# Signing and notarizing Docamole for macOS
+
+The [Desktop workflow](../.github/workflows/desktop.yml) builds Intel and Apple Silicon previews in separate jobs. Only artifacts ending in `-notarized` have passed Apple notarization and Gatekeeper assessment. Each contains a ZIP and a SHA-256 checksum. No GitHub Release is created.
+
+## One-time setup
+
+Use the repository's **Settings → Environments → apple-signing**. Restrict deployments to the branch `feature/v3-desktop` and give write access only to trusted maintainers. Anyone who can change the workflow on an allowed branch can change how it uses secrets. For sensitive signing credentials, configure a required reviewer before adding them. Update the environment policy and the workflow branch check together if the release branch changes.
+
+In Apple Developer, use a **Developer ID Application** certificate for the publishing team. Export it with its private key from Keychain Access as a password-protected PKCS#12 file. A downloaded public certificate alone cannot sign code. Create a dedicated team API key in App Store Connect with access to the notary service. Keep the original credentials outside the checkout.
+
+| Environment setting | Kind | Value |
+| --- | --- | --- |
+| `APPLE_TEAM_ID` | Variable | Ten-character Apple Developer Team ID expected on the certificate |
+| `APPLE_CERTIFICATE_BASE64` | Secret | Base64 of the PKCS#12 file |
+| `APPLE_CERTIFICATE_PASSWORD` | Secret | Password for the PKCS#12 file |
+| `APPLE_API_KEY_BASE64` | Secret | Base64 of the App Store Connect team key file, in P8 format |
+| `APPLE_API_KEY_ID` | Secret | Key ID shown for that API key |
+| `APPLE_API_ISSUER_ID` | Secret | App Store Connect issuer UUID |
+
+Use the **environment** secret form or the authenticated GitHub CLI. These examples read files from a private folder on your Mac. Adjust both paths before running. The CLI prompts for the three remaining values. Keep them out of shell history, chat, logs and commits.
+
+```bash
+repo=pietrax/docamole
+env=apple-signing
+base64 -i "$HOME/private/developer.p12" | gh secret set APPLE_CERTIFICATE_BASE64 -R "$repo" -e "$env"
+gh secret set APPLE_CERTIFICATE_PASSWORD -R "$repo" -e "$env"
+base64 -i "$HOME/private/AuthKey.p8" | gh secret set APPLE_API_KEY_BASE64 -R "$repo" -e "$env"
+gh secret set APPLE_API_KEY_ID -R "$repo" -e "$env"
+gh secret set APPLE_API_ISSUER_ID -R "$repo" -e "$env"
+```
+
+## Run and verify
+
+Push a trusted commit to the desktop branch or re-run all jobs on a reviewed run. With all five secrets present, signing runs automatically. Pushes with zero credentials produce previews and a visible warning. Partial credentials or a missing team ID with credentials fail the configuration check. Set the environment variable `APPLE_SIGNING_REQUIRED=true` to fail on missing credentials as well. A manual dispatch requires credentials by default once the workflow is on the default branch.
+
+The signing jobs use fresh macOS runners and the preview from the same run. Each imports the identity into a temporary keychain, checks its team, signs nested code with the hardened runtime and secure timestamps, then removes the keychain. A separate step submits a ZIP using `notarytool`. Only an accepted submission is stapled. The workflow re-creates the ZIP, extracts it, verifies the signature, ticket and Gatekeeper decision, and tests PDF and Word generation before uploading the final artifact.
+
+If a submission is rejected, use the submission ID with `xcrun notarytool log` and the team's notary credentials. If the wait times out, check `xcrun notarytool history` before retrying. Never distribute a preview as a notarized build.
+
+[Apple notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) · [GitHub certificate handling](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications)

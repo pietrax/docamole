@@ -21,6 +21,25 @@ function run(command, args, options = {}) {
   execFileSync(command, args, { stdio: 'inherit', ...options });
 }
 
+function roundTripWindowsZip(source, zip, extracted) {
+  // Use .NET for the full directory tree, including hidden files. Keep paths
+  // out of the command so quotes and spaces in a profile name are harmless.
+  const command = [
+    "$ErrorActionPreference = 'Stop'",
+    'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+    '[System.IO.Compression.ZipFile]::CreateFromDirectory($env:ZIP_SOURCE, $env:ZIP_PATH)',
+    '[System.IO.Compression.ZipFile]::ExtractToDirectory($env:ZIP_PATH, $env:ZIP_EXTRACTED)',
+  ].join('; ');
+  const args = ['-NoProfile', '-NonInteractive', '-Command', command];
+  const options = { env: { ...process.env, ZIP_SOURCE: source, ZIP_PATH: zip, ZIP_EXTRACTED: extracted } };
+  try {
+    run('pwsh.exe', args, options);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    run('powershell.exe', args, options);
+  }
+}
+
 async function bundle(tmp) {
   const dir = join(tmp, 'app');
   await stageFiles(dir);
@@ -36,15 +55,20 @@ async function bundle(tmp) {
   const macApp = join(output, 'Docamole.app');
   // Local ad hoc signature only. Release signing and notarization require the publisher's identity.
   if (mac) run('codesign', ['--force', '--deep', '--sign', '-', macApp]);
-  const executable = mac ? join(macApp, 'Contents/MacOS/Docamole') : join(output, 'Docamole.exe');
-  run(executable, ['--smoke-test'], { cwd: tmp, timeout: 90000 });
-
   const destination = join(root, 'release/desktop');
   await mkdir(destination, { recursive: true });
   const file = 'docamole-' + app.version + '-' + (mac ? 'macos' : 'windows') + '-' + arch + '.zip';
   const zip = join(tmp, file);
-  if (mac) run('ditto', ['-c', '-k', '--keepParent', macApp, zip]);
-  else run('tar.exe', ['-a', '-c', '-f', zip, '-C', output, '.']);
+  const extracted = join(tmp, 'extracted');
+  if (mac) {
+    run('ditto', ['-c', '-k', '--keepParent', macApp, zip]);
+    run('ditto', ['-x', '-k', zip, extracted]);
+  } else {
+    roundTripWindowsZip(output, zip, extracted);
+  }
+  const executable = join(extracted, mac ? 'Docamole.app/Contents/MacOS/Docamole' : 'Docamole.exe');
+  run(executable, ['--smoke-test'], { cwd: tmp, timeout: 90000 });
+  console.log('Extracted app passed startup, PDF and DOCX checks.');
   const digest = createHash('sha256');
   for await (const chunk of createReadStream(zip)) digest.update(chunk);
   await copyFile(zip, join(destination, file));

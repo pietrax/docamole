@@ -1,0 +1,61 @@
+name: Document action
+on:
+  pull_request:
+    paths:
+      - 'action.yml'
+      - 'scripts/action/**'
+      - '.github/workflows/document-action.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Render the fleet example with its custom template
+        id: fleet
+        uses: ./
+        with:
+          input: examples/fleet/fleet.md
+          template-zip: examples/fleet/fleet.zip
+          formats: pdf,docx
+      - name: Verify the document pair and the original source files
+        env:
+          PDF: ${{ steps.fleet.outputs.pdf }}
+          DOCX: ${{ steps.fleet.outputs.docx }}
+          DIR: ${{ steps.fleet.outputs.directory }}
+        run: |
+          test "$DIR/document.pdf" = "$PDF"
+          test "$DIR/document.docx" = "$DOCX"
+          test "$(head -c 5 "$PDF")" = "%PDF-"
+          unzip -tq "$DOCX"
+          unzip -p "$DOCX" word/document.xml | grep 'Riverside' >/dev/null
+          git diff --exit-code -- examples/fleet
+      - name: Generate a single document with a built-in template
+        id: single
+        uses: ./
+        with:
+          input: examples/fleet/fleet.md
+          template: report
+          formats: docx
+      - name: Check format selection and output isolation
+        env:
+          DOCX: ${{ steps.single.outputs.docx }}
+          PDF: ${{ steps.single.outputs.pdf }}
+          DIR: ${{ steps.single.outputs.directory }}
+          PREVIOUS: ${{ steps.fleet.outputs.directory }}
+        run: |
+          test "$DIR" != "$PREVIOUS"
+          test -z "$PDF"
+          test ! -f "$DIR/document.pdf"
+          unzip -tq "$DOCX"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fleet-report
+          path: ${{ steps.fleet.outputs.directory }}
+          if-no-files-found: error
+          retention-days: 7

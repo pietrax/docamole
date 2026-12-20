@@ -24,6 +24,20 @@ Both launchers accept calls with either prefix. To switch, update the existing
 registration, review client permissions for the new tool names and restart the
 client. Register the server once to avoid duplicate tools.
 
+## Install the MCP bundle
+
+For clients that support MCP bundles, look for `docamole-2.0.0.mcpb` and its matching `.sha256` file in the [2.0.0 release assets](https://github.com/pietrax/docamole/releases/tag/v2.0.0). The registry name is `io.github.pietrax/docamole`.
+
+The bundle includes the server and JavaScript packages. The client still needs Node.js 24+, Pandoc 3.1.2+ and Typst 0.12+ on its PATH. Verify the download before opening it in the client.
+
+```sh
+shasum -a 256 -c docamole-2.0.0.mcpb.sha256
+```
+
+On Windows use `Get-FileHash .\docamole-2.0.0.mcpb -Algorithm SHA256` and compare the result with the checksum. Choose a trusted project folder when prompted. The server reads Markdown there and writes new files alongside the source. Ask your assistant to list templates before rendering a document.
+
+If the client already runs Docamole through the bundle, skip manual registration below.
+
 ## Connect a client
 
 ### Codex

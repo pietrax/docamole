@@ -1,0 +1,70 @@
+{
+  "manifest_version": "0.3",
+  "name": "docamole",
+  "display_name": "Docamole",
+  "version": "2.0.0",
+  "description": "Create branded PDFs and editable Word documents from local Markdown with a shared template.",
+  "author": {
+    "name": "Pietro Terranova",
+    "url": "https://github.com/pietrax"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pietrax/docamole.git"
+  },
+  "homepage": "https://docamole.dev/",
+  "documentation": "https://github.com/pietrax/docamole/blob/v2.0.0/docs/mcp.md",
+  "support": "https://github.com/pietrax/docamole/issues",
+  "icon": "assets/brand/docamole.png",
+  "license": "MIT",
+  "server": {
+    "type": "node",
+    "entry_point": "bin/docamole.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/bin/docamole.js",
+        "mcp"
+      ],
+      "env": {
+        "DOCAMOLE_MCP_ROOT": "${user_config.project}"
+      }
+    }
+  },
+  "user_config": {
+    "project": {
+      "type": "directory",
+      "title": "Project folder",
+      "description": "Choose a trusted folder with Markdown files. New outputs are written next to each source file.",
+      "required": true
+    }
+  },
+  "tools": [
+    {
+      "name": "docamole_list_templates",
+      "description": "List installed templates, the default selection and revisions."
+    },
+    {
+      "name": "docamole_render",
+      "description": "Render a project Markdown file into new PDF or DOCX files, or both."
+    }
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=24.0.0"
+    }
+  },
+  "long_description": "Requires Node.js 24+, Pandoc 3.1.2+ and Typst 0.12+ on PATH. Choose a trusted project folder. Docamole renders locally and creates new files beside each Markdown source.",
+  "keywords": [
+    "markdown",
+    "docx",
+    "pdf",
+    "templates",
+    "offline"
+  ]
+}

@@ -63,6 +63,7 @@
     "fontMissing": "Font non installato: {font} (uso un font di ripiego)",
     "imageNotFound": "Immagine non trovata, sostituita dal testo alternativo: {src}",
     "imageUnreachable": "Immagine non raggiungibile, sostituita dal testo alternativo: {src}",
+    "imageRejected": "Immagine scartata, sostituita dal testo alternativo: {src}. Usa un file PNG, JPEG, GIF o SVG autonomo dentro la cartella del documento, con un percorso relativo.",
     "tool": "{details}"
   },
   "document": {

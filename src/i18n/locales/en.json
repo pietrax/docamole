@@ -63,6 +63,7 @@
     "fontMissing": "Font not installed: {font} (using a fallback font)",
     "imageNotFound": "Image not found, replaced by its alt text: {src}",
     "imageUnreachable": "Image unreachable, replaced by its alt text: {src}",
+    "imageRejected": "Image skipped, replaced by its alt text: {src}. Use a PNG, JPEG, GIF or self-contained SVG file inside the document folder, with a relative path.",
     "tool": "{details}"
   },
   "document": {

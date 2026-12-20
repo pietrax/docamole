@@ -42,6 +42,16 @@ Start the web interface with `docamole serve --offline` to enforce the policy fo
 
 The MCP server always uses offline rendering.
 
+## Without --offline
+
+Standard rendering is less strict, but it still keeps a document inside its own folder, so you can render Markdown received from other people without exposing other files on your computer.
+
+| Input | Handling |
+| --- | --- |
+| Local images | Existing PNG, JPEG, GIF or self-contained SVG under the document directory, with relative paths. Other local images are skipped with a warning and replaced by their alt text. |
+| Remote images | Fetched over the network. Unreachable images are replaced by their alt text with a warning. |
+| Raw Typst and other raw markup | Passed to the writer. Typst compiles in the private render folder and cannot read files outside it. |
+
 ## How it works
 
 Pandoc parses Markdown once with [its sandbox enabled](https://pandoc.org/MANUAL.html#option--sandbox). Docamole inspects the parsed document, validates local image files and stages copies in a private folder. The writer consumes that checked JSON document with the sandbox enabled again. Only the title, subtitle, author and date pass through as Pandoc metadata. Docamole handles the cover, table of contents and custom variables separately. Source metadata cannot select templates or include other files.

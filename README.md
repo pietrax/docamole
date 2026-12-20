@@ -145,7 +145,7 @@ All 94 routes have a vehicle assigned. Two spare vans are ready at Riverside.
 docamole render brief.md -t report -f pdf,docx --offline
 ```
 
-This creates `brief.pdf` and `brief.docx` next to the source. Use `-o reviews/brief-r2` for a new revision. The CLI replaces files with the same output name. With `--offline`, Docamole rejects remote images. Without it, the CLI can fetch them.
+This creates `brief.pdf` and `brief.docx` next to the source. Use `-o reviews/brief-r2` for a new revision. The CLI replaces files with the same output name. With `--offline`, Docamole rejects remote images and raw markup. Without it, the CLI can fetch remote images. In both modes, local images must use relative paths inside the document folder, and rendering cannot read other files on your computer.
 
 [Run the fleet example from the CLI](examples/fleet/) to reproduce the animation with its custom template.
 

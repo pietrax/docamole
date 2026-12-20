@@ -9,16 +9,28 @@ import { setTimeout as delay } from 'node:timers/promises';
 const entitlements = join(import.meta.dirname, 'macos.plist');
 const appName = 'Docamole.app';
 
-function run(tool, args, { quiet = false } = {}) {
-  // ChildProcess errors from execFileSync can include the entire argument list.
-  // Never put passwords, key material or notary credentials in thrown errors.
-  const result = spawnSync('/usr/bin/' + tool, args, {
+export const systemTools = Object.freeze({
+  codesign: '/usr/bin/codesign',
+  ditto: '/usr/bin/ditto',
+  security: '/usr/bin/security',
+  spctl: '/usr/sbin/spctl',
+  xcrun: '/usr/bin/xcrun',
+});
+
+function execute(tool, args, timeout) {
+  return spawnSync(systemTools[tool], args, {
     encoding: 'utf8',
+    timeout,
     env: { HOME: process.env.HOME, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TMPDIR: tmpdir(), LANG: 'en_US.UTF-8' },
   });
+}
+
+function run(tool, args, { quiet = false } = {}) {
+  // Never put passwords, key material or notary credentials in thrown errors.
+  const result = execute(tool, args);
   if (result.status !== 0) {
     if (!quiet && result.stderr) console.error(result.stderr.trim());
-    throw new Error(tool + ' failed (' + (result.status ?? 'unavailable') + ')');
+    throw new Error(tool + ' failed (' + (result.status ?? result.error?.code ?? result.signal ?? 'unavailable') + ')');
   }
   return (tool === 'codesign' ? result.stdout + result.stderr : result.stdout).trim();
 }
@@ -138,13 +150,63 @@ export function signApp(app, credentials) {
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
-export function requireAccepted(json) {
-  const { status, id } = JSON.parse(json);
-  if (!uuid.test(id ?? '')) throw new Error('Invalid Apple submission ID.');
-  if (status !== 'Accepted') {
-    throw new Error('Apple did not accept submission ' + id + '. Check its log with notarytool.');
+// Parse only structured results. Raw CLI errors may include credentials or upload URLs.
+function notaryResponse(result) {
+  try { return JSON.parse(result.stdout) ?? {}; } catch { return {}; }
+}
+
+function failureReason(result) {
+  const message = result.stderr ?? '';
+  if (/HTTP status code: (401|403)|unauthorized|forbidden/i.test(message)) return 'authentication failed';
+  if (/timeout|timed out/i.test(message) || result.error?.code === 'ETIMEDOUT') return 'timeout';
+  if (/network|connection|NSURLErrorDomain|HTTP status code: 5\d\d/i.test(message)) return 'network or service failure';
+  return 'exit ' + (result.status ?? result.error?.code ?? 'unavailable');
+}
+
+function rejectionSummary(result) {
+  const { issues } = notaryResponse(result);
+  if (!Array.isArray(issues)) return '';
+  // Do not publish the complete notary log in the public build.
+  const descriptions = issues.slice(0, 5).map(issue => {
+    const category = /timestamp|hardened runtime|entitlement|signature|not signed|certificate|SDK/i.exec(issue?.message)?.[0];
+    const file = typeof issue?.path === 'string' ? issue.path.split('/').pop() : '';
+    return (category ?? 'validation error') + (file && /^[\w .()+-]{1,90}$/.test(file) ? ' in ' + file : '');
+  });
+  return descriptions.length ? ' (' + descriptions.join(', ') + ')' : '';
+}
+
+export async function submitForNotarization(zip, request, { sleep = delay, now = Date.now, log = console.log } = {}) {
+  // Keep the ID even if the network connection drops while Apple is processing the upload.
+  const upload = request('submit', zip, '--no-wait', ...(process.arch === 'x64' ? ['--no-s3-acceleration'] : []));
+  const { id } = notaryResponse(upload);
+  if (typeof id !== 'string' || !uuid.test(id)) {
+    throw new Error('No valid Apple submission ID. Check notarytool history before retrying (' + failureReason(upload) + ').');
   }
-  return id;
+  log('Apple submission ' + id);
+  const deadline = now() + 45 * 60_000;
+  let failures = 0;
+  while (now() < deadline) {
+    const info = request('info', id);
+    const response = notaryResponse(info);
+    if (response.id && response.id !== id) throw new Error('Apple returned a different submission ID.');
+    if (response.id === id && ['Invalid', 'Rejected'].includes(response.status)) {
+      throw new Error('Apple rejected submission ' + id + rejectionSummary(request('log', id)) + '.');
+    }
+    if (info.status !== 0) {
+      const reason = failureReason(info);
+      if (++failures >= 4 || reason === 'authentication failed') {
+        throw new Error('Cannot check Apple submission ' + id + ' (' + reason + ').');
+      }
+      log('Retrying the status check for ' + id + ' (' + reason + ').');
+    } else {
+      if (response.id !== id) throw new Error('Missing Apple submission ID in status response.');
+      if (response.status === 'Accepted') return id;
+      if (response.status !== 'In Progress') throw new Error('Unexpected Apple status for ' + id + '.');
+      failures = 0;
+    }
+    await sleep(20_000);
+  }
+  throw new Error('Timed out waiting for Apple submission ' + id + '. Check its status before retrying.');
 }
 
 async function notarize(app) {
@@ -160,9 +222,9 @@ async function notarize(app) {
   try {
     run('ditto', ['-c', '-k', '--keepParent', app, zip]);
     writeFileSync(key, decode('APPLE_API_KEY_BASE64'), { mode: 0o600 });
-    const result = run('xcrun', ['notarytool', 'submit', zip, '--key', key, '--key-id', id,
-      '--issuer', issuer, '--wait', '--timeout', '45m', '--output-format', 'json'], { quiet: true });
-    const submission = requireAccepted(result);
+    const submission = await submitForNotarization(zip, (action, ...args) =>
+      execute('xcrun', ['notarytool', action, ...args, '--key', key, '--key-id', id,
+        '--issuer', issuer, '--output-format', 'json'], action === 'submit' ? 600_000 : 60_000));
     console.log('Apple accepted submission ' + submission);
   } finally {
     rmSync(dir, { recursive: true, force: true });

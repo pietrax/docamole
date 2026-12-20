@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { accessSync, constants, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
-import { identityFor, requireAccepted, signApp, withSigningKeychain } from '../desktop/apple.mjs';
+import { identityFor, signApp, submitForNotarization, systemTools, withSigningKeychain } from '../desktop/apple.mjs';
 
 const workflow = parse(readFileSync(new URL('../.github/workflows/desktop.yml', import.meta.url), 'utf8'));
 const jobs = workflow.jobs;
@@ -19,13 +19,62 @@ test('only one Developer ID Application certificate for the expected team is acc
   assert.throws(() => signApp('Fake.app', { identity: '-', keychain: 'fake' }), /Developer ID/);
 });
 
-test('rejects invalid, pending, missing and malformed Apple results', () => {
-  const id = 'a56d2c2f-94cb-4001-b8ce-c2673cd44444';
-  assert.equal(requireAccepted(JSON.stringify({id, status:'Accepted'})), id);
-  for (const response of [{ id, status: 'Invalid' }, { id, status: 'In Progress' }, { id }, { status: 'Accepted' }]) {
-    assert.throws(() => requireAccepted(JSON.stringify(response)));
+test('all signing tools including Gatekeeper are executable before requesting approval', () => {
+  assert.equal(systemTools.spctl, '/usr/sbin/spctl');
+  if (process.platform === 'darwin') {
+    for (const path of Object.values(systemTools)) accessSync(path, constants.X_OK);
   }
-  assert.throws(() => requireAccepted('not json'));
+});
+
+const id = 'a56d2c2f-94cb-4001-b8ce-c2673cd44444';
+const reply = value => ({ status: 0, stdout: JSON.stringify(value) });
+const failed = { status: 1, stderr: 'network timeout SECRET', stdout: 'malformed SECRET' };
+const immediate = { sleep: async () => {}, log: () => {} };
+
+test('the status check retries a connection failure without resubmitting the app', async () => {
+  const calls = [];
+  const results = [reply({ id }), failed, reply({ id, status: 'In Progress' }), reply({ id, status: 'Accepted' })];
+  const accepted = await submitForNotarization('bundle.zip', (...args) => {
+    calls.push(args);
+    return results.shift();
+  }, immediate);
+  assert.equal(accepted, id);
+  assert.deepEqual(calls, [
+    ['submit', 'bundle.zip', '--no-wait', ...(process.arch === 'x64' ? ['--no-s3-acceleration'] : [])],
+    ['info', id], ['info', id], ['info', id],
+  ]);
+});
+
+test('only an explicit acceptance for this submission can pass', async () => {
+  for (const result of [reply({ id }), reply({ status: 'Accepted' }), reply({ id, status: 'Unexpected' }),
+    reply({ id: 'b' + id.slice(1), status: 'Accepted' }), { ...failed, stdout: reply({ id, status: 'Accepted' }).stdout },
+    { status: 0, stdout: 'malformed SECRET' }]) {
+    const request = action => action === 'submit' ? reply({ id }) : result;
+    await assert.rejects(submitForNotarization('bundle.zip', request, immediate),
+      error => !error.message.includes('SECRET') && /Apple/.test(error.message));
+  }
+  for (const invalid of [failed, reply({}), reply({ id: 'bad' })]) {
+    await assert.rejects(submitForNotarization('bundle.zip', () => invalid, immediate),
+      error => /No valid Apple submission ID/.test(error.message) && !error.message.includes('SECRET'));
+  }
+});
+
+test('rejection reports only a limited issue description without dumping the notary log', async () => {
+  const request = action => ({
+    submit: reply({ id }), info: reply({ id, status: 'Invalid' }),
+    log: reply({ issues: [{ message: 'Missing secure timestamp SECRET', path: 'SECRET/Docamole.app/Contents/MacOS/Docamole' }] }),
+  })[action];
+  await assert.rejects(submitForNotarization('bundle.zip', request, immediate),
+    error => error.message.includes(id) && error.message.includes('timestamp in Docamole') && !error.message.includes('SECRET'));
+});
+
+test('an unfinished submission times out without signing off on the result', async () => {
+  let time = 0;
+  const request = () => reply({ id, status: 'In Progress' });
+  const clock = { ...immediate, sleep: async ms => { time += ms; }, now: () => time };
+  await assert.rejects(submitForNotarization('bundle.zip', request, clock),
+    /Timed out waiting/);
+  assert.equal(time, 45 * 60_000);
 });
 
 test('only the protected signing steps use keys, and notarized uploads follow the smoke test', () => {

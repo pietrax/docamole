@@ -4,7 +4,19 @@ The bundled [Docamole skill](../skills/docamole/SKILL.md) teaches both clients t
 
 If you already installed the mdpress skill, it still works with the `mdpress` launcher. To switch, move the old skill outside the client's skills directory, install `docamole` below and update any explicit `$mdpress` references to `$docamole`. Review your [MCP registration](mcp.md#upgrading-from-mdpress) if applicable.
 
-## Install in one project
+## Install with skills.sh
+
+The skill tells your assistant how to use Docamole. Rendering requires [the local CLI](../README.md#installation) or a [configured MCP server](mcp.md). Both use Node.js 24+, Pandoc 3.1.2+ and Typst 0.12+.
+
+From the root of your project, run the [skills CLI](https://skills.sh/docs/cli) with Git and `npx` available. Select Codex or Claude Code and choose project scope.
+
+```sh
+npx skills add pietrax/docamole --skill docamole
+```
+
+You can preview the available skills with `npx skills add pietrax/docamole --list`. To select a client on the command line, append `-a codex` or `-a claude-code` to the install command. Check your installation with `npx skills list`, then [try an export](#try-an-export).
+
+## Install from a local copy
 
 Start at the root of the project where the assistant should use Docamole. Set `DOCAMOLE_DIR` to an absolute path to the Docamole checkout or unpacked release. For Homebrew, use `DOCAMOLE_DIR="$(brew --prefix docamole)/libexec"`.
 
@@ -36,7 +48,21 @@ New-Item -ItemType Directory -Path $dest -ErrorAction Stop | Out-Null
 Copy-Item "$docamoleDir\skills\docamole\*" -Destination $dest -Recurse -ErrorAction Stop
 ```
 
-Open the trusted project in a new session. Check that the client can run `docamole doctor` or connect to MCP. Try the following with a real source file in the project.
+## Try an export
+
+Open a new session in your trusted project. Check that your assistant can run `docamole doctor` or access the MCP tools. Save this sample as `reports/status.md`, or use an existing Markdown file.
+
+```markdown
+# Fleet readiness
+
+**96 of 100 vans** are ready. All 94 routes are covered.
+
+## Next step
+
+Ask maintenance for an update on the four remaining vans by 10:00.
+```
+
+Ask your assistant to generate the two files.
 
 > Use Docamole to turn reports/status.md into a PDF and an editable Word document. Select the current Report template, include a table of contents and save the two files as status-r1. Tell me which template revision you used and flag any missing images.
 

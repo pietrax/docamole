@@ -4,15 +4,18 @@
 <h1 align="center">docamole</h1>
 <p align="center"><strong>Freshly squeezed documents.</strong></p>
 <p align="center">
+  <strong><a href="https://docamole.dev/?utm_source=github&amp;utm_medium=referral&amp;utm_campaign=docamole_2#playground">Try it in your browser</a></strong> ·
   <a href="#installation">Install</a> ·
-  <a href="#try-a-report">Try a report</a> ·
-  <a href="docs/mcp.md">Connect an AI agent</a> ·
+  <a href="docs/github-action.md">GitHub Action</a> ·
+  <a href="#use-with-agents">AI agents</a> ·
   <a href="#upgrading-from-mdpress">Upgrading from mdpress</a>
 </p>
 
 **Your AI writes Markdown. Your team delivers branded PDF and Word documents.**
 
-Design a template once in the local web editor. Then use the editor, CLI or an AI assistant to turn one Markdown file into an editable Word document for review and a PDF for delivery. Both use your team's logo, typography, colors, headers and footers.
+Edit the sample in the browser and download a Word document without an account or installation. The playground supports basic Markdown and uses your browser’s print dialog for PDF.
+
+For the full workflow, [install Docamole](#installation). Design a template once in the local editor. Use the editor, CLI or an AI assistant to turn the same Markdown into an editable Word document for review and a PDF for delivery. Both use your team's logo, typography, colors, headers and footers.
 
 ```sh
 docamole render brief.md -t report -f pdf,docx --offline
@@ -77,7 +80,7 @@ For the development branch, use `brew install --HEAD pietrax/docamole/docamole` 
 
 ## Upgrading from mdpress
 
-Docamole 1.2 is the next release of mdpress. You can keep your templates, settings and scripts.
+Docamole was previously called mdpress. You can keep your templates, settings and scripts.
 
 - The new downloads include both `docamole` and `mdpress`. Replace old paths in PATH or client settings if you moved the app. For Homebrew, [unlink the old formula first](docs/releasing.md#switch-an-existing-homebrew-installation).
 - Fresh installs use `~/.config/docamole`. If only `~/.config/mdpress` exists, Docamole uses that profile in place. If both exist, choose one explicitly with `DOCAMOLE_HOME` or leave the new default.
@@ -125,9 +128,29 @@ Run `docamole serve` to open the editor at [127.0.0.1:4321](http://127.0.0.1:432
 
 The web form starts in offline mode. Run `docamole serve --offline` to enforce it on the server. With the CLI, pass `--offline` explicitly. Normal CLI rendering can retrieve external images. Use trusted sources and review [offline restrictions](docs/offline.md).
 
+## Automate a report on GitHub
+
+Use the [Docamole GitHub Action](docs/github-action.md) on an Ubuntu runner after checkout. The example uses the Markdown included in this repository. Replace the input with a file in your project.
+
+```yaml
+- uses: pietrax/docamole@action-v1
+  with:
+    input: examples/fleet/fleet.md
+    template: report
+    formats: pdf,docx
+```
+
+See the [complete workflow](docs/github-action.md) to save the generated files as a downloadable artifact.
+
 ## Use with agents
 
-[Install the shared Codex and Claude Code skill](docs/agents.md) or [connect an MCP client](docs/mcp.md). The local `docamole mcp` server exposes two tools over stdio.
+Install the [Docamole skill for Codex or Claude Code](docs/agents.md#install-with-skillssh) in your project.
+
+```sh
+npx skills add pietrax/docamole --skill docamole
+```
+
+The skill provides instructions. For rendering, give your assistant access to the [local CLI](#installation) or [connect an MCP client](docs/mcp.md). The local `docamole mcp` server exposes two tools over stdio.
 
 | Tool | Purpose |
 | --- | --- |

@@ -33,3 +33,20 @@ if ((Get-FileHash $file -Algorithm SHA256).Hash -ne (Get-Content "$file.sha256")
 ```sh
 shasum -a 256 -c docamole-X.Y.Z.tar.gz.sha256
 ```
+
+## Distribute the GitHub Action and MCP bundle
+
+The Action lives at the root of this repository. Keep its `action-v1` branch on a reviewed commit that has passed the Document action tests. Update the release URL and pinned archive digest together when changing the CLI used by the Action.
+
+The MCP Registry workflow packages the published application, independent of the local build. Its release input, digest and verified Git tag are pinned to 2.0.0. For a new release, update those values, the manifest, the expected version and the release branch guard before publishing. Do not change published bundle bytes for an existing version.
+
+For a local check, place the official tarball and its checksum in `release/`. Use Python 3.10+ and the rendering tools listed in the [installation guide](../README.md#installation).
+
+```sh
+npx --yes @anthropic-ai/mcpb@2.1.2 validate registry/manifest.json
+python3 registry/build.py release/docamole-2.0.0.tar.gz
+python3 registry/smoke.py
+(cd registry/dist && mcp-publisher validate)
+```
+
+Pull requests only validate. After merge, start **MCP Registry** from the Actions tab on `main` or create `publish/mcp-v2.0.0` at the current main commit. The workflow adds verified assets to the existing release, checks the public download, authenticates to the registry via GitHub OIDC and checks the published version and SHA-256. A retry accepts identical existing assets and refuses replacements.

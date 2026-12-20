@@ -1,0 +1,71 @@
+name: Docamole Markdown to PDF and Word
+description: Render a Markdown file into a branded PDF, an editable Word document or both.
+author: Pietro Terranova
+branding:
+  icon: file-text
+  color: green
+
+inputs:
+  input:
+    description: Markdown file relative to the checked-out repository
+    required: true
+  formats:
+    description: "Comma-separated formats: pdf, docx or both"
+    default: pdf,docx
+  template:
+    description: Template slug or slug@revision. Defaults to the imported template or report.
+    default: ''
+  template-zip:
+    description: Optional Docamole template ZIP relative to the checked-out repository
+    default: ''
+
+outputs:
+  directory:
+    description: Fresh directory containing only the generated documents
+    value: ${{ steps.render.outputs.directory }}
+  pdf:
+    description: Absolute path of the PDF, empty if not requested
+    value: ${{ steps.render.outputs.pdf }}
+  docx:
+    description: Absolute path of the Word file, empty if not requested
+    value: ${{ steps.render.outputs.docx }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check runner
+      if: runner.os != 'Linux' || runner.arch != 'X64'
+      shell: bash
+      run: |
+        echo '::error::Run this action on a GitHub-hosted Ubuntu x64 runner.'
+        exit 1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version: '24'
+        package-manager-cache: false
+    - uses: pandoc/actions/setup@86321b6dd4675f5014c611e05088e10d4939e09e # v1
+      with:
+        version: '3.14'
+    - uses: typst-community/setup-typst@fbac17edf51dfb2f55acc53e0519c58fc4c9f597 # v5
+      with:
+        typst-version: '0.15.1'
+    - name: Verify Docamole and render offline
+      id: render
+      shell: bash
+      env:
+        SOURCE: ${{ inputs.input }}
+        FORMATS: ${{ inputs.formats }}
+        TEMPLATE: ${{ inputs.template }}
+        TEMPLATE_ZIP: ${{ inputs.template-zip }}
+      run: |
+        set -euo pipefail
+        work=$(mktemp -d "$RUNNER_TEMP/docamole.XXXXXXXX")
+        trap 'rm -rf -- "$work"' EXIT
+        cd "$work"
+        curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 120 \
+          https://github.com/pietrax/docamole/releases/download/v2.0.0/docamole-2.0.0.tar.gz -o app.tar.gz
+        echo '61188d213f85c205618f18f1015a2db11cb5c7531a5593ed3760b6d1e7bd1d6b  app.tar.gz' | sha256sum -c -
+        tar -xzf app.tar.gz
+        cd docamole-2.0.0
+        export DOCAMOLE_HOME="$work/profile" DOCAMOLE_TEMPLATES_DIR="$work/templates"
+        node --input-type=module < "$GITHUB_ACTION_PATH/scripts/action/render.mjs"

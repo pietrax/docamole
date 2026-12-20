@@ -6,7 +6,7 @@ import { main } from '../src/cli/program.js';
 import { Catalog } from '../src/core/catalog.js';
 import { writeConfig } from '../src/core/config.js';
 import { t } from '../src/i18n/index.js';
-import { builtinTemplatesDir } from '../src/core/paths.js';
+import { builtinTemplatesDir, packageRoot } from '../src/core/paths.js';
 import { hasTools, tempDir } from './helpers.js';
 
 let home: string;
@@ -117,7 +117,9 @@ describe('docamole general', () => {
   it('--version prints the version', async () => {
     const r = await cli('--version');
     expect(r.code).toBe(0);
-    expect(r.out).toMatch(/^\d+\.\d+\.\d+$/);
+    const { version } = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
+    expect(r.out).toBe(version);
+    expect(r.out).toMatch(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   });
   it('unknown command → code 1', async () => {
     expect((await cli('unknown-template')).code).toBe(1);

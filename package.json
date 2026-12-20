@@ -1,6 +1,6 @@
 {
   "name": "docamole",
-  "version": "2.0.0",
+  "version": "3.0.0-alpha.1",
   "description": "Create branded PDFs and editable Word documents from Markdown",
   "type": "module",
   "license": "MIT",

@@ -5,10 +5,19 @@ import { useI18n } from '../i18n';
 import { matchesRef } from '../preferences';
 import { TemplateEditor } from './TemplateEditor';
 
-export function TemplatesPage() {
+interface Props {
+  onUse?: (template: TemplateSummary) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+export function TemplatesPage({ onUse, onDirtyChange }: Props) {
   const { t: tr } = useI18n();
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [editing, setEditing] = useState<TemplateSummary | null>(null);
+  const [copying, setCopying] = useState<TemplateSummary | null>(null);
+  const [copyName, setCopyName] = useState('');
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const copyInputRef = useRef<HTMLInputElement>(null);
   const [newName, setNewName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(() => String(Date.now()));
@@ -52,14 +61,41 @@ export function TemplatesPage() {
       setEditing(created);
     });
 
-  const duplicate = (t: TemplateSummary) =>
-    act(async () => {
-      const name = window.prompt(tr('web.catalog.copyPrompt'), tr('web.catalog.copyDefaultName', { name: t.name }));
-      if (!name) return;
-      const copy = await api.duplicateTemplate(t.id, uniqueSlug(slugify(name), taken), name);
-      await reload();
-      setEditing(copy);
-    });
+  function startCopy(template: TemplateSummary) {
+    setCopyName(tr('web.catalog.copyDefaultName', { name: template.name }));
+    setCopying(template);
+  }
+
+  useEffect(() => {
+    if (copying) {
+      dialogRef.current?.showModal();
+      copyInputRef.current?.select();
+    }
+  }, [copying]);
+
+  const copyDialog = copying && (
+    <dialog ref={dialogRef} className="copy-dialog" aria-labelledby="copy-label" onClose={() => setCopying(null)}>
+      <form
+        method="dialog"
+        onSubmit={(event) => {
+          const name = copyName.trim();
+          if (!name) return event.preventDefault();
+          void act(async () => {
+            const copy = await api.duplicateTemplate(copying.id, uniqueSlug(slugify(name), taken), name);
+            await reload();
+            setEditing(copy);
+          });
+        }}
+      >
+        <label id="copy-label" htmlFor="copy-name">{tr('web.catalog.copyPrompt')}</label>
+        <input id="copy-name" ref={copyInputRef} required value={copyName} onChange={(e) => setCopyName(e.target.value)} />
+        <div className="actions">
+          <button type="button" onClick={() => dialogRef.current?.close()}>{tr('desktop.cancel')}</button>
+          <button type="submit" className="primary" disabled={!copyName.trim()}>{tr('web.catalog.duplicate')}</button>
+        </div>
+      </form>
+    </dialog>
+  );
 
   const remove = (t: TemplateSummary) =>
     act(async () => {
@@ -92,14 +128,17 @@ export function TemplatesPage() {
             setError(null);
             void reload();
           }}
-          onDuplicate={() => void duplicate(editing)}
+          onDuplicate={() => startCopy(editing)}
+          onDirtyChange={onDirtyChange}
         />
+        {copyDialog}
       </>
     );
   }
 
   return (
     <div className="catalog">
+      {copyDialog}
       <div className="catalog-bar">
         <form
           onSubmit={(e) => {
@@ -145,12 +184,13 @@ export function TemplatesPage() {
               </p>
               {t.description && <p>{t.description}</p>}
               <div className="actions">
+                {onUse && <button className="primary" onClick={() => onUse(t)}>{tr('desktop.use')}</button>}
                 {matchesRef(t, defaultRef) ? <span className="badge">{tr('web.catalog.default')}</span> :
                   <button onClick={() => void act(async () => { await api.setDefault(t.id); await reload(); })}>
                     {tr('web.catalog.makeDefault')}
                   </button>}
                 <button onClick={() => setEditing(t)}>{t.builtin ? tr('web.catalog.open') : tr('web.catalog.edit')}</button>
-                <button onClick={() => void duplicate(t)}>{tr('web.catalog.duplicate')}</button>
+                <button onClick={() => startCopy(t)}>{tr('web.catalog.duplicate')}</button>
                 <a className="button" href={api.exportUrl(t.id)} download>
                   {tr('web.catalog.export')}
                 </a>

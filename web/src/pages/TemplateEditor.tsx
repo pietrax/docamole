@@ -23,9 +23,10 @@ interface Props {
   initial: TemplateSummary;
   onClose(): void;
   onDuplicate(): void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
+export function TemplateEditor({ initial, onClose, onDuplicate, onDirtyChange }: Props) {
   const { t: tr } = useI18n();
   const readOnly = initial.builtin;
   const [draft, setDraft] = useState<Template>(() => strip(initial));
@@ -53,6 +54,12 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
       return next;
     });
   };
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   useEffect(() => {
     api.fonts().then(setFonts).catch(() => setFonts([]));

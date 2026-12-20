@@ -18,7 +18,11 @@
     "dev:web": "vite",
     "test": "vitest run",
     "check:lang": "node scripts/check-no-italian.mjs",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p web/tsconfig.json"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web/tsconfig.json",
+    "desktop:setup": "npm --prefix desktop install --ignore-scripts --no-fund --no-audit",
+    "desktop": "npm run build && npm --prefix desktop start",
+    "desktop:package": "npm run build && npm --prefix desktop run package",
+    "desktop:test": "npm run build && vitest run desktop team && node --test tests/desktop-shell.test.mjs tests/desktop-stage.test.mjs"
   },
   "dependencies": {
     "@fastify/static": "^10.1.5",

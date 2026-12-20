@@ -1,47 +1,73 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type DepStatus } from './api';
 import { LanguageSelector, useI18n } from './i18n';
 import { ConvertPage } from './pages/ConvertPage';
+import { FilesPage } from './pages/FilesPage';
+import { TeamPage } from './pages/TeamPage';
 import { TemplatesPage } from './pages/TemplatesPage';
 
-type Tab = 'convert' | 'templates';
+type Tab = 'files' | 'convert' | 'templates' | 'team';
 
 export function App() {
   const { t: tr } = useI18n();
-  const [tab, setTab] = useState<Tab>('convert');
+  const desktop = window.docamoleDesktop;
+  const [tab, setTab] = useState<Tab>(desktop ? 'files' : 'convert');
   const [deps, setDeps] = useState<DepStatus[]>([]);
+  const [choice, setChoice] = useState<string | null>(null);
+  const dirty = useRef(false);
 
-  useEffect(() => {
-    api.doctor().then(setDeps).catch(() => setDeps([]));
-  }, []);
+  function checkTools() {
+    api.doctor().then(setDeps).catch(() => {});
+  }
+
+  useEffect(checkTools, []);
 
   const missing = deps.filter((d) => !d.ok);
+  function navigate(next: Tab) {
+    if (tab === next) return;
+    if (dirty.current && !window.confirm(tr('desktop.discard'))) return;
+    dirty.current = false;
+    setTab(next);
+  }
+  const link = (next: Tab, label: string) => (
+    <button aria-pressed={tab === next} onClick={() => navigate(next)}>{tr(label)}</button>
+  );
 
   return (
-    <div className="app">
+    <div className={desktop ? 'app desktop-app' : 'app'}>
       <header className="topbar">
         <h1 className="brand">
           <img src="/docamole.png" alt="" width="44" height="44" />
           docamole
         </h1>
         <nav>
-          <button aria-pressed={tab === 'convert'} onClick={() => setTab('convert')}>
-            {tr('web.nav.convert')}
-          </button>
-          <button aria-pressed={tab === 'templates'} onClick={() => setTab('templates')}>
-            {tr('web.nav.templates')}
-          </button>
+          {desktop && link('files', 'desktop.files')}
+          {link('convert', desktop ? 'desktop.text' : 'web.nav.convert')}
+          {link('templates', 'web.nav.templates')}
+          {desktop && link('team', 'desktop.shared')}
         </nav>
         <LanguageSelector />
       </header>
       {missing.length > 0 && (
         <div className="banner">
           {tr('web.deps.missing', { names: missing.map((d) => d.name).join(', ') })} <a href="https://github.com/pietrax/docamole#installation" target="_blank" rel="noreferrer">{tr('web.deps.install')}</a>
+          {desktop && <button className="files-action" onClick={checkTools}>{tr('desktop.team.retry')}</button>}
         </div>
       )}
       <main>
+        {desktop && <div hidden={tab !== 'files'}>
+          <FilesPage desktop={desktop} active={tab === 'files'} choice={choice}
+            select={setChoice} catalog={() => navigate('templates')} />
+        </div>}
         <div hidden={tab !== 'convert'}><ConvertPage active={tab === 'convert'} /></div>
-        {tab === 'templates' && <TemplatesPage />}
+        {tab === 'templates' && <TemplatesPage
+          onUse={desktop ? (template) => {
+            setChoice(template.id);
+            navigate('files');
+          } : undefined}
+          onDirtyChange={(value) => { dirty.current = value; }}
+        />}
+        {desktop && tab === 'team' && <TeamPage />}
       </main>
     </div>
   );

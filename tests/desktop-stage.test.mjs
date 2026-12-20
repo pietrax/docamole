@@ -15,6 +15,8 @@ test('a production-only staged copy serves the UI and built-in catalog independe
   await stageFiles(dir);
   const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
   assert.equal(pkg.main, 'desktop/main.mjs');
+  // Electron Packager reads the Windows publisher from the staged package.
+  assert.ok(typeof pkg.author === 'string' && pkg.author.trim(), 'Missing Windows publisher metadata');
   assert.equal(pkg.devDependencies, undefined);
   const modules = await readdir(join(dir, 'node_modules'));
   assert.ok(!modules.includes('electron') && !modules.includes('vite'));

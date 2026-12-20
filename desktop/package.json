@@ -4,6 +4,7 @@
   "version": "3.0.0-alpha.1",
   "private": true,
   "description": "Render Markdown to PDF and editable Word documents",
+  "author": "Pietro Terranova",
   "license": "MIT",
   "type": "module",
   "main": "main.mjs",

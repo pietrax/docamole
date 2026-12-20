@@ -15,11 +15,11 @@
 
 **3.0.0-alpha.1** · Prebuilt apps for macOS and Windows · [Setup instructions](#desktop-preview)
 
-| Download | Size | Signing |
-| --- | ---: | --- |
-| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17382255365)** | 121 MiB | Signed by TMR S.r.l. and notarized by Apple |
-| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17381699088)** | 128 MiB | Signed by TMR S.r.l. and notarized by Apple |
-| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17380859091)** | 162 MiB | Unsigned preview |
+| Download | Size |
+| --- | ---: |
+| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17382255365)** | 121 MiB |
+| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17381699088)** | 128 MiB |
+| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17380859091)** | 162 MiB |
 
 Sign in to GitHub to download these builds. The links expire on **27 December 2026**. [Find newer desktop builds](https://github.com/pietrax/docamole/actions?query=workflow%3A%22Desktop+preview%22+branch%3Afeature%2Fv3-desktop+is%3Asuccess).
 

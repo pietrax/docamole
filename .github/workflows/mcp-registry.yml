@@ -37,8 +37,10 @@ jobs:
           echo '61188d213f85c205618f18f1015a2db11cb5c7531a5593ed3760b6d1e7bd1d6b  release/docamole-2.0.0.tar.gz' | sha256sum --check
       - name: Validate manifest and test the packaged server over stdio
         run: |
-          npx --yes @anthropic-ai/mcpb@2.1.2 validate registry/manifest.json
           python3 registry/build.py release/docamole-2.0.0.tar.gz
+          bundle_dir=$(mktemp -d)
+          unzip -q registry/dist/docamole-2.0.0.mcpb -d "$bundle_dir"
+          npx --yes @anthropic-ai/mcpb@2.1.2 validate "$bundle_dir/manifest.json"
           python3 registry/smoke.py
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
       - run: bash registry/install-publisher.sh

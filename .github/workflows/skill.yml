@@ -21,6 +21,11 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - name: Check discovery from the public GitHub repository
+        if: github.repository == 'pietrax/docamole'
+        run: |
+          cd "$(mktemp -d)"
+          npx --yes skills@1.11.0 add pietrax/docamole --list --skill docamole
       - name: Install for Codex and Claude Code in a clean project
         run: |
           cd "$(mktemp -d)"

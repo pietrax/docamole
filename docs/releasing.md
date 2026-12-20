@@ -43,8 +43,10 @@ The MCP Registry workflow packages the published application, independent of the
 For a local check, place the official tarball and its checksum in `release/`. Use Python 3.10+ and the rendering tools listed in the [installation guide](../README.md#installation).
 
 ```sh
-npx --yes @anthropic-ai/mcpb@2.1.2 validate registry/manifest.json
 python3 registry/build.py release/docamole-2.0.0.tar.gz
+bundle_dir=$(mktemp -d)
+unzip -q registry/dist/docamole-2.0.0.mcpb -d "$bundle_dir"
+npx --yes @anthropic-ai/mcpb@2.1.2 validate "$bundle_dir/manifest.json"
 python3 registry/smoke.py
 (cd registry/dist && mcp-publisher validate)
 ```

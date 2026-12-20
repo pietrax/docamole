@@ -3,8 +3,8 @@ name: Desktop preview
 on:
   workflow_dispatch:
     inputs:
-      require_apple_signing:
-        description: Fail if Apple credentials are unavailable
+      sign_macos:
+        description: Request approval to sign and notarize both Mac packages
         type: boolean
         default: true
   push:
@@ -48,46 +48,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  apple-configuration:
-    name: Check Apple signing configuration
-    if: github.repository == 'pietrax/docamole' && github.ref == 'refs/heads/feature/v3-desktop' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
-    environment: apple-signing
-    timeout-minutes: 5
-    outputs:
-      ready: ${{ steps.check.outputs.ready }}
-    steps:
-      - id: check
-        name: Require a complete configuration before signing
-        env:
-          CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 != '' }}
-          PASS: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
-          KEY: ${{ secrets.APPLE_API_KEY_BASE64 != '' }}
-          KEY_ID: ${{ secrets.APPLE_API_KEY_ID != '' }}
-          ISSUER: ${{ secrets.APPLE_API_ISSUER_ID != '' }}
-          TEAM: ${{ vars.APPLE_TEAM_ID != '' }}
-          REQUIRED: ${{ inputs.require_apple_signing || vars.APPLE_SIGNING_REQUIRED == 'true' }}
-        run: |
-          set -euo pipefail
-          configured=0
-          for present in "$CERT" "$PASS" "$KEY" "$KEY_ID" "$ISSUER"; do
-            if [[ "$present" == true ]]; then ((configured+=1)); fi
-          done
-          if [[ "$configured" == 0 && "$REQUIRED" != true ]]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Preview only. Apple signing secrets are absent."
-            echo "### Preview only. Apple signing and notarization were skipped because the apple-signing environment has no credentials." >> "$GITHUB_STEP_SUMMARY"
-          elif [[ "$configured" == 5 && "$TEAM" == true ]]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Apple signing requires APPLE_TEAM_ID and all five environment secrets. See docs/apple-signing.md."
-            exit 1
-          fi
-
   apple-distribution:
     name: Sign and notarize ${{ matrix.target }}
-    needs: [package, apple-configuration]
-    if: needs.apple-configuration.outputs.ready == 'true'
+    needs: package
+    if: github.repository == 'pietrax/docamole' && github.ref == 'refs/heads/feature/v3-desktop' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.sign_macos))
     environment: apple-signing
     strategy:
       fail-fast: false
@@ -103,6 +67,19 @@ jobs:
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       TARGET: ${{ matrix.target }}
     steps:
+      - name: Require all Apple credentials before signing
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE_BASE64 != '' }}
+          PASS: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          KEY: ${{ secrets.APPLE_API_KEY_BASE64 != '' }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID != '' }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER_ID != '' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$APPLE_TEAM_ID" || "$CERT" != true || "$PASS" != true || "$KEY" != true || "$KEY_ID" != true || "$ISSUER" != true ]]; then
+            echo "::error::Apple signing requires APPLE_TEAM_ID and all five environment secrets. See docs/apple-signing.md."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false

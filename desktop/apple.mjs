@@ -44,6 +44,28 @@ function decode(name) {
   return Buffer.from(value, 'base64');
 }
 
+// codesign resolves the chain through the user's search list even for a
+// certificate found in a specific keychain. Preserve paths containing spaces.
+export function withSigningKeychain(security, keychain, pin, callback) {
+  const previous = security('list-keychains', '-d', 'user').split(/\r?\n/)
+    .map(line => line.trim()).filter(Boolean).map(line => JSON.parse(line));
+  if (previous.some(path => typeof path !== 'string' || !path.startsWith('/'))) {
+    throw new Error('Unexpected user keychain search list.');
+  }
+  const setList = paths => security('list-keychains', '-d', 'user', '-s', ...paths);
+  security('create-keychain', '-p', pin, keychain);
+  try {
+    setList([keychain, ...previous]);
+    callback();
+  } finally {
+    try {
+      setList(previous);
+    } finally {
+      security('delete-keychain', keychain);
+    }
+  }
+}
+
 function withIdentity(callback) {
   const team = teamID();
   const password = process.env.APPLE_CERTIFICATE_PASSWORD;
@@ -53,24 +75,21 @@ function withIdentity(callback) {
   const p12 = join(dir, 'developer.p12');
   const pin = randomBytes(32).toString('hex');
   const security = (...args) => run('security', args, { quiet: true });
-  let created = false;
   try {
     writeFileSync(p12, decode('APPLE_CERTIFICATE_BASE64'), { mode: 0o600 });
-    security('create-keychain', '-p', pin, keychain);
-    created = true;
-    security('set-keychain-settings', '-lut', '1800', keychain);
-    security('unlock-keychain', '-p', pin, keychain);
-    security('import', p12, '-k', keychain, '-f', 'pkcs12', '-P', password, '-T', '/usr/bin/codesign');
-    rmSync(p12);
-    security('set-key-partition-list', '-S', 'apple-tool:,apple:,codesign:', '-s', '-k', pin, keychain);
-    const identity = identityFor(security('find-identity', '-v', '-p', 'codesigning', keychain), team);
-    callback({ keychain, identity });
+    withSigningKeychain(security, keychain, pin, () => {
+      security('set-keychain-settings', '-lut', '1800', keychain);
+      security('unlock-keychain', '-p', pin, keychain);
+      security('import', p12, '-k', keychain, '-f', 'pkcs12', '-x', '-P', password, '-T', '/usr/bin/codesign');
+      rmSync(p12);
+      security('set-key-partition-list', '-S', 'apple-tool:,apple:,codesign:', '-s', '-k', pin, keychain);
+      const find = (...paths) => identityFor(security('find-identity', '-v', '-p', 'codesigning', ...paths), team);
+      const identity = find(keychain);
+      if (find() !== identity) throw new Error('The active signing identity does not match the imported certificate.');
+      callback({ identity });
+    });
   } finally {
-    try {
-      if (created) security('delete-keychain', keychain);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -90,11 +109,11 @@ export function verifyApp(app, team) {
 // Sign from the inside out. Only V8 hosts need permission to JIT.
 export function signApp(app, credentials) {
   const adHoc = credentials === 'preview';
-  if (!adHoc && (!credentials?.identity || !credentials.keychain || credentials.identity === '-')) {
-    throw new Error('A Developer ID identity and keychain are required.');
+  if (!adHoc && !/^[0-9a-f]{40}$/i.test(credentials?.identity ?? '')) {
+    throw new Error('A Developer ID certificate fingerprint is required.');
   }
   const flags = adHoc ? ['--sign', '-', '--timestamp=none']
-    : ['--sign', credentials.identity, '--keychain', credentials.keychain, '--timestamp'];
+    : ['--sign', credentials.identity, '--timestamp'];
   function sign(path, jit = false) {
     run('codesign', ['--force', '--options', 'runtime', ...flags,
       ...(jit ? ['--entitlements', entitlements] : []), path]);

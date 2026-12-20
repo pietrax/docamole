@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { flipFuses, FuseState, FuseV1Options, FuseVersion, getCurrentFuseWire } from '@electron/fuses';
 import { packager } from '@electron/packager';
 import icons from 'png2icons';
 import { signApp } from './apple.mjs';
@@ -20,6 +21,24 @@ if (!process.env.npm_execpath) throw new Error('Use npm --prefix desktop run pac
 
 function run(command, args, options = {}) {
   execFileSync(command, args, { stdio: 'inherit', ...options });
+}
+
+// Close the ways to run the signed binary as a plain Node.js runtime or to inject
+// code through Node options and inspector flags. These fuses need no asar archive:
+// Pandoc and Typst read the filters, templates and logos as regular files, so the
+// app stays unpacked.
+const FUSES = [
+  FuseV1Options.RunAsNode,
+  FuseV1Options.EnableNodeOptionsEnvironmentVariable,
+  FuseV1Options.EnableNodeCliInspectArguments,
+  FuseV1Options.GrantFileProtocolExtraPrivileges,
+];
+
+async function assertFuses(binary) {
+  const wire = await getCurrentFuseWire(binary);
+  for (const fuse of FUSES) {
+    if (wire[fuse] !== FuseState.DISABLE) throw new Error('Electron fuse ' + FuseV1Options[fuse] + ' is still enabled.');
+  }
 }
 
 function roundTripWindowsZip(source, zip, extracted) {
@@ -54,6 +73,11 @@ async function bundle(tmp) {
     dir, out: join(tmp, 'bundles'), icon, platform, arch, asar: false, prune: false,
   });
   const macApp = join(output, 'Docamole.app');
+  // Flip the fuses before signing: they change the Electron binary.
+  await flipFuses(mac ? macApp : join(output, 'Docamole.exe'), {
+    version: FuseVersion.V1,
+    ...Object.fromEntries(FUSES.map(fuse => [fuse, false])),
+  });
   // Apple credentials are only available to a separate, protected job.
   if (mac) signApp(macApp, 'preview');
   const destination = join(root, 'release/desktop');
@@ -68,8 +92,9 @@ async function bundle(tmp) {
     roundTripWindowsZip(output, zip, extracted);
   }
   const executable = join(extracted, mac ? 'Docamole.app/Contents/MacOS/Docamole' : 'Docamole.exe');
+  await assertFuses(mac ? join(extracted, 'Docamole.app') : executable);
   run(executable, ['--smoke-test'], { cwd: tmp, timeout: 90000 });
-  console.log('Extracted app passed startup, PDF and DOCX checks.');
+  console.log('Extracted app passed fuse, startup, PDF and DOCX checks.');
   const digest = createHash('sha256');
   for await (const chunk of createReadStream(zip)) digest.update(chunk);
   await copyFile(zip, join(destination, file));

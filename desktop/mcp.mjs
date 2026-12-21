@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readdir, realpath, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 
 const guides = Object.freeze({
   claude: 'https://modelcontextprotocol.io/docs/develop/connect-local-servers',
@@ -55,7 +55,13 @@ export async function activeMcpSession(profile) {
 }
 
 export function clientSetup(command, folder, platform) {
-  const args = ['--docamole-mcp', '--project=' + folder];
+  let launcher = '--docamole-mcp';
+  if (platform === 'win32') {
+    const resources = win32.join(win32.dirname(command), 'resources');
+    command = win32.join(resources, 'tools', 'node.exe');
+    launcher = win32.join(resources, 'app', 'desktop', 'mcp-windows.mjs');
+  }
+  const args = [launcher, '--project=' + folder];
   // JSON string escaping also covers quotes and backslashes in TOML basic strings.
   const codex = ['[mcp_servers.docamole]', 'command = ' + JSON.stringify(command),
     'args = ' + JSON.stringify(args)].join('\n');

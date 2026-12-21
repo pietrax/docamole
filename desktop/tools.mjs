@@ -8,9 +8,12 @@ import { pipeline } from 'node:stream/promises';
 
 const pandoc = '3.14';
 const typst = '0.15.1';
+const windowsNode = '24.24.0';
 
 // Release asset digests from GitHub and tag archive hashes from Homebrew core.
 const archives = {
+  // nodejs.org/dist/v24.24.0/SHASUMS256.txt
+  'node-v24.24.0-win-x64.zip': '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc',
   'pandoc-3.14-arm64-macOS.zip': '58d6593884fec9d4424b641b92503c316d9c36decb2891ff8d73ae74dd3b6304',
   'pandoc-3.14-x86_64-macOS.zip': '891708579061e7b1c1a6ce0df30ebb3cb2b6d0ca045ed3c8554ab830c1e0c270',
   'pandoc-3.14-windows-x86_64.zip': '0144b96e8c7b023fd382ec5ef5bdc475e873f1019d6fa72502492df2c9a94a3b',
@@ -95,6 +98,18 @@ export async function stageTools(tmp, resources) {
   const notices = join(resources, 'third-party');
   const dir = join(tmp, 'tools');
   await Promise.all([tools, notices, dir].map(path => mkdir(path, { recursive: true })));
+  if (!mac) {
+    // Only the Windows MCP console launcher needs a separate runtime.
+    const base = 'node-v' + windowsNode + '-win-x64';
+    const name = base + '.zip';
+    const archive = await download(dir, { name, url: 'https://nodejs.org/dist/v' + windowsNode + '/' + name });
+    unpack(dir, archive, base + '/node.exe', base + '/LICENSE');
+    const executable = join(tools, 'node.exe');
+    await copyFile(join(dir, base, 'node.exe'), executable);
+    await copyFile(join(dir, base, 'LICENSE'), join(notices, 'node-LICENSE'));
+    const version = execFileSync(executable, ['--version'], { encoding: 'utf8', timeout: 15000 }).trim();
+    if (version !== 'v' + windowsNode) throw Error('Unexpected MCP runtime version.');
+  }
   const pandocZip = await download(dir, binary);
   unpack(dir, pandocZip, binary.path);
   await install(join(dir, binary.path), join(tools, mac ? 'pandoc' : 'pandoc.exe'), 'pandoc', pandoc);

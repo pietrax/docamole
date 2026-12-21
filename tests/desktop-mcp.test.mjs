@@ -24,13 +24,19 @@ test('setup uses a native project selection, encodes paths as data and limits ex
   selected = folder;
   const result = await actions.chooseMcpProject();
   assert.equal(result.folder, folder);
-  assert.deepEqual(result.args, ['--docamole-mcp', '--project=' + folder]);
-  assert.deepEqual(JSON.parse(result.claude), { mcpServers: { docamole: { command, args: result.args } } });
+  assert.deepEqual(result.args, [
+    process.platform === 'win32' ? join(folder, 'resources/app/desktop/mcp-windows.mjs') : '--docamole-mcp',
+    '--project=' + folder,
+  ]);
+  assert.deepEqual(JSON.parse(result.claude), { mcpServers: { docamole: { command: result.command, args: result.args } } });
   assert.equal(await actions.testMcp('injected'), true);
   assert.deepEqual(checked, result);
   const windows = clientSetup('C:\\Program Files\\Docamole.exe', 'D:\\Client & work', 'win32');
   assert.equal(windows.platform, 'windows');
-  assert.equal(windows.codex, '[mcp_servers.docamole]\ncommand = "C:\\\\Program Files\\\\Docamole.exe"\nargs = ["--docamole-mcp","--project=D:\\\\Client & work"]');
+  assert.equal(windows.command, 'C:\\Program Files\\resources\\tools\\node.exe');
+  assert.deepEqual(windows.args, ['C:\\Program Files\\resources\\app\\desktop\\mcp-windows.mjs', '--project=D:\\Client & work']);
+  assert.equal(windows.codex, '[mcp_servers.docamole]\ncommand = ' + JSON.stringify(windows.command) +
+    '\nargs = ' + JSON.stringify(windows.args));
   for (const id of ['claude', 'chatgpt', 'codex']) actions.openMcpGuide(id);
   assert.ok(opened.every(url => /^https:\/\/(modelcontextprotocol\.io|developers\.openai\.com)\//.test(url)));
   for (const bad of ['__proto__', 'constructor', [], 'file:///tmp/', 'https://example.invalid']) {

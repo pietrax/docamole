@@ -1,5 +1,5 @@
 import { app, autoUpdater, BrowserWindow, dialog, ipcMain, protocol, session, shell } from 'electron';
-import { closeSync, mkdtempSync, openSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -30,7 +30,7 @@ if (app.isPackaged) {
   ])].join(delimiter);
 }
 
-const mcp = process.argv.includes('--docamole-mcp');
+const mcp = process.platform === 'darwin' && process.argv.includes('--docamole-mcp');
 const smoke = !mcp && process.argv.includes('--smoke-test');
 if (smoke) {
   const tmp = mkdtempSync(join(tmpdir(), 'docamole-smoke-'));
@@ -205,11 +205,6 @@ if (mcp) {
     try { rmSync(profile, { recursive: true, force: true }); } catch { /* OS locks */ }
   });
   app.whenReady().then(async () => {
-    if (app.isPackaged && process.platform === 'win32') {
-      // Prevent a portable Windows update during an assistant's active session.
-      const marker = openSync(join(process.resourcesPath, 'DocamoleUpdate.sha256'), 'r');
-      process.once('exit', () => closeSync(marker));
-    }
     process.env.DOCAMOLE_MCP_ROOT = await projectRoot(process.argv);
     delete process.env.DOCAMOLE_LEGACY_CLI;
     const { startMcp } = await import('../dist/mcp/index.js');

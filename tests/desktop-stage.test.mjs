@@ -24,9 +24,15 @@ test('a production-only staged copy serves the UI and built-in catalog independe
   assert.equal(pkg.devDependencies, undefined);
   const modules = await readdir(join(dir, 'node_modules'));
   assert.ok(!modules.includes('electron') && !modules.includes('vite'));
-  assert.deepEqual((await readdir(join(dir, 'desktop'))).sort(), ['bridge.mjs', 'main.mjs', 'mcp.mjs', 'preload.cjs',
+  assert.deepEqual((await readdir(join(dir, 'desktop'))).sort(), ['bridge.mjs', 'main.mjs', 'mcp-windows.mjs', 'mcp.mjs', 'preload.cjs',
     'update-feed.mjs', 'update-windows.mjs', 'updates.mjs']);
   const staged = path => import(pathToFileURL(join(dir, path)).href);
+  // Exercise the packaged stdio entry point with a real pipe and an isolated project.
+  const { probeMcp } = await staged('desktop/mcp.mjs');
+  const args = [join(dir, 'desktop/mcp-windows.mjs'), '--project=' + tmp];
+  assert.equal(await probeMcp({ command: process.execPath, args }), false, 'missing Windows inventory');
+  await writeFile(join(tmp, 'DocamoleUpdate.sha256'), 'test');
+  assert.equal(await probeMcp({ command: process.execPath, args }), true);
   const { buildServer } = await staged('dist/server/app.js');
   const { HOME, serveDesktop, serialQueue } = await staged('desktop/bridge.mjs');
   const server = await buildServer({ offline: true });

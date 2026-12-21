@@ -27,7 +27,7 @@ export async function stageFiles(dir, npm = process.env.npm_execpath) {
   for (const file of ['LICENSE', 'dist', 'assets', 'templates']) {
     await cp(join(root, file), join(dir, file), { recursive: true, filter: (p) => !p.endsWith('.js.map') });
   }
-  for (const file of ['bridge.mjs', 'main.mjs', 'mcp.mjs', 'preload.cjs',
+  for (const file of ['bridge.mjs', 'main.mjs', 'mcp-windows.mjs', 'mcp.mjs', 'preload.cjs',
     'update-feed.mjs', 'update-windows.mjs', 'updates.mjs']) {
     await copyFile(join(import.meta.dirname, file), join(dir, 'desktop', file));
   }

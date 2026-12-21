@@ -15,11 +15,11 @@
 
 **3.0.0** · Stable for macOS and Windows · [Setup instructions](#desktop-app)
 
-| Download | Processor |
+| Download | Checksum |
 | --- | --- |
-| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-macos-arm64-notarized.zip)** | ARM64 |
-| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-macos-x64-notarized.zip)** | x64 |
-| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-windows-x64.zip)** | x64 |
+| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-macos-arm64-notarized.zip)** | [SHA-256](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-macos-arm64-notarized.zip.sha256) |
+| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-macos-x64-notarized.zip)** | [SHA-256](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-macos-x64-notarized.zip.sha256) |
+| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-windows-x64.zip)** | [SHA-256](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-windows-x64.zip.sha256) |
 
 Both Mac apps are signed and notarized. Windows may show a SmartScreen warning because the app is unsigned. [Release notes and checksums](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0)
 
@@ -246,7 +246,7 @@ Docamole was previously called mdpress. You can keep your templates, settings an
 Use Git, Node.js 24+, npm, Pandoc and Typst. Clone the desktop branch explicitly.
 
 ```sh
-git clone --branch feature/v3-desktop https://github.com/pietrax/docamole.git
+git clone --branch desktop-v3.0.0 https://github.com/pietrax/docamole.git
 cd docamole
 npm ci
 ```

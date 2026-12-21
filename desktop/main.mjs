@@ -1,5 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, session, shell } from 'electron';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { app, autoUpdater, BrowserWindow, dialog, ipcMain, protocol, session, shell } from 'electron';
+import { closeSync, mkdtempSync, openSync, rmSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -8,6 +8,8 @@ import { useBundledTools } from '../dist/core/exec.js';
 import { renderDesktopFile } from '../dist/core/desktop-render.js';
 import { TeamSources } from '../dist/core/team-sources.js';
 import { buildServer } from '../dist/server/app.js';
+import { markMcpSession, mcpActions, projectRoot } from './mcp.mjs';
+import { createUpdater } from './updates.mjs';
 import { desktopActions, HOME, saveOptions, serialQueue, serveDesktop, trustedSender } from './bridge.mjs';
 
 app.setName('Docamole');
@@ -28,7 +30,8 @@ if (app.isPackaged) {
   ])].join(delimiter);
 }
 
-const smoke = process.argv.includes('--smoke-test');
+const mcp = process.argv.includes('--docamole-mcp');
+const smoke = !mcp && process.argv.includes('--smoke-test');
 if (smoke) {
   const tmp = mkdtempSync(join(tmpdir(), 'docamole-smoke-'));
   // No shell-installed tools are visible in preview or notarized ZIP tests.
@@ -43,7 +46,7 @@ if (smoke) {
 }
 
 const serial = serialQueue();
-let active;
+let active, updater;
 
 function configureSession(ses, server) {
   ses.protocol.handle('docamole', serveDesktop(server, serial));
@@ -53,8 +56,8 @@ function configureSession(ses, server) {
   ses.setPermissionRequestHandler((contents, permission, respond, details) =>
     respond(details.isMainFrame && allowed(contents, permission)));
   ses.webRequest.onBeforeRequest(({ url }, respond) => {
-    // Keep remote URLs out of Chromium entirely. Team imports go through the
-    // separate, validated HTTPS reader in the main process.
+    // Keep remote URLs out of Chromium entirely. Team imports and update
+    // downloads use separate, validated HTTPS readers in the main process.
     respond({ cancel: /^(https?|wss?|ftp|file):/i.test(url) });
   });
   ses.on('will-download', (event, item, contents) => {
@@ -91,6 +94,17 @@ function installBridge(win) {
     reveal: path => shell.showItemInFolder(path),
   });
 
+  Object.assign(handlers, updater.actions);
+  if (app.isPackaged) Object.assign(handlers, mcpActions({
+    pickProject: async () => {
+      const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      return canceled ? null : filePaths[0];
+    },
+    openExternal: url => shell.openExternal(url),
+  }));
+
   ipcMain.handle('docamole:desktop', async (event, method, arg) => {
     if (!trustedSender(event, win.webContents) || typeof method !== 'string' || !Object.hasOwn(handlers, method)) {
       return { error: 'Request denied.' };
@@ -116,6 +130,7 @@ async function openWindow(ses) {
     icon: fileURLToPath(new URL('../assets/brand/docamole.png', import.meta.url)),
     webPreferences: {
       session: ses, preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
+      additionalArguments: app.isPackaged ? ['--docamole-packaged'] : [],
       sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true,
       webviewTag: false, devTools: !app.isPackaged,
     },
@@ -132,6 +147,8 @@ async function openWindow(ses) {
     const profile = app.getPath('userData');
     await writeFile(join(profile, 'check.md'), '# Docamole\n\n<!-- note -->\n\nFirst line<br>Second line.', { flag: 'wx' });
     const ok = await win.webContents.executeJavaScript(`(async () => {
+      const updates = await window.docamoleDesktop.updates.status();
+      if (updates.phase !== 'unsupported' || !window.docamoleDesktop.mcp?.test) return false;
       const sources = await window.docamoleDesktop.team.list();
       const templates = await (await fetch('/api/templates')).json();
       const prefs = await (await fetch('/api/preferences')).json();
@@ -176,7 +193,34 @@ function failed(error) {
   app.exit(1);
 }
 
-if (!app.requestSingleInstanceLock()) {
+if (mcp) {
+  // Assistants launch a separate stdio process, even with the editor open.
+  // Keep Chromium state isolated. No window, network listener or update checks.
+  const releaseSession = markMcpSession(app.getPath('userData'));
+  const profile = mkdtempSync(join(tmpdir(), 'docamole-stdio-'));
+  app.setPath('userData', profile);
+  app.dock?.hide();
+  app.once('quit', () => {
+    releaseSession();
+    try { rmSync(profile, { recursive: true, force: true }); } catch { /* OS locks */ }
+  });
+  app.whenReady().then(async () => {
+    if (app.isPackaged && process.platform === 'win32') {
+      // Prevent a portable Windows update during an assistant's active session.
+      const marker = openSync(join(process.resourcesPath, 'DocamoleUpdate.sha256'), 'r');
+      process.once('exit', () => closeSync(marker));
+    }
+    process.env.DOCAMOLE_MCP_ROOT = await projectRoot(process.argv);
+    delete process.env.DOCAMOLE_LEGACY_CLI;
+    const { startMcp } = await import('../dist/mcp/index.js');
+    await startMcp();
+    // Flush the final JSON-RPC response before exiting Electron.
+    process.stdout.write('', () => app.exit(0));
+  }).catch(() => {
+    console.error('Cannot start Docamole MCP. Check the project folder.');
+    app.exit(1);
+  });
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('window-all-closed', () => {
@@ -187,13 +231,26 @@ if (!app.requestSingleInstanceLock()) {
     await server.ready();
     const ses = session.fromPartition(smoke ? 'smoke' : 'persist:docamole');
     configureSession(ses, server);
+    // CFBundleShortVersionString omits the preview suffix. Read the actual
+    // packaged SemVer so alpha.10 can upgrade alpha.9 on every platform.
+    const pkg = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'));
+    updater = await createUpdater({
+      current: pkg.version, enabled: app.isPackaged && !smoke, profile: app.getPath('userData'),
+      autoUpdater, quit: () => app.quit(), openExternal: url => shell.openExternal(url),
+      notify: state => {
+        const contents = active?.webContents;
+        if (contents && !contents.isDestroyed() && contents.getURL().split('#')[0] === HOME) {
+          contents.send('docamole:update', state);
+        }
+      },
+    });
     // Let pending file publications and catalog writes finish before exit.
     let stopping = false;
     function drain(event) {
       event.preventDefault();
       if (stopping) return;
       stopping = true;
-      serial(() => server.close()).then(() => {
+      Promise.all([serial(() => server.close()), updater.stop()]).then(() => {
         app.off('will-quit', drain);
         app.quit();
       }).catch(failed);
@@ -203,5 +260,6 @@ if (!app.requestSingleInstanceLock()) {
     app.on('activate', focus);
     app.on('second-instance', focus);
     await openWindow(ses);
+    updater.start();
   }).catch(failed);
 }

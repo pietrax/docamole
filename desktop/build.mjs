@@ -7,7 +7,9 @@ import { packager } from '@electron/packager';
 import icons from 'png2icons';
 import { signApp } from './apple.mjs';
 import { stageTools } from './tools.mjs';
-import { stageFiles } from './stage.mjs';
+import { buildWindowsUpdater } from './update-windows.mjs';
+import { probeMcp, clientSetup } from './mcp.mjs';
+import { restoreDesktopVersion, stageFiles } from './stage.mjs';
 import app from './package.json' with { type: 'json' };
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -74,7 +76,9 @@ async function bundle(tmp) {
     dir, out: join(tmp, 'bundles'), icon, platform, arch, asar: false, prune: false,
   });
   const macApp = join(output, 'Docamole.app');
-  await stageTools(tmp, mac ? join(macApp, 'Contents', 'Resources') : join(output, 'resources'));
+  const resources = mac ? join(macApp, 'Contents', 'Resources') : join(output, 'resources');
+  await restoreDesktopVersion(resources);
+  await stageTools(tmp, resources);
   // Flip the fuses before signing: they change the Electron binary.
   await flipFuses(mac ? macApp : join(output, 'Docamole.exe'), {
     version: FuseVersion.V1,
@@ -91,12 +95,18 @@ async function bundle(tmp) {
     run('ditto', ['-c', '-k', '--keepParent', macApp, zip]);
     run('ditto', ['-x', '-k', zip, extracted]);
   } else {
+    await buildWindowsUpdater(output);
     roundTripWindowsZip(output, zip, extracted);
   }
   const executable = join(extracted, mac ? 'Docamole.app/Contents/MacOS/Docamole' : 'Docamole.exe');
+  const manifest = join(extracted, mac ? 'Docamole.app/Contents/Resources' : 'resources', 'app/package.json');
+  if (JSON.parse(await readFile(manifest, 'utf8')).version !== app.version) throw Error('Incorrect app version.');
   await assertFuses(mac ? join(extracted, 'Docamole.app') : executable);
   run(executable, ['--smoke-test'], { cwd: tmp, timeout: 90000 });
-  console.log('Extracted app passed fuse, startup, thumbnail, paste, PDF and DOCX checks with an empty tool search path.');
+  if (!(await probeMcp(clientSetup(executable, tmp, platform)))) {
+    throw Error('The packaged MCP server did not advertise both tools over stdio.');
+  }
+  console.log('Extracted app passed MCP, fuse, startup, thumbnail, paste, PDF and DOCX checks with an empty tool search path.');
   const digest = createHash('sha256');
   for await (const chunk of createReadStream(zip)) digest.update(chunk);
   await copyFile(zip, join(destination, file));

@@ -9,7 +9,44 @@ export interface DesktopHandle {
 export type Format = 'pdf' | 'docx';
 type RenderSettings = { template: string; formats: Format[]; folder?: string; lang?: Language };
 export type Result = { outputs: DesktopHandle[]; warnings: string[] };
+export interface UpdateStatus {
+  current: string;
+  available?: string;
+  phase: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'error' | 'unsupported';
+  automatic: boolean;
+  percent?: number;
+  error?: 'check' | 'download' | 'install' | 'location' | 'mcp';
+  platform: 'mac' | 'windows';
+}
+
+export interface DesktopUpdates {
+  status(): Promise<UpdateStatus>;
+  check(): Promise<UpdateStatus>;
+  setAutomatic(enabled: boolean): Promise<UpdateStatus>;
+  download(): Promise<UpdateStatus>;
+  restart(): Promise<UpdateStatus>;
+  onChange(listener: (state: UpdateStatus) => void): () => void;
+  openRelease(): Promise<void>;
+}
+
+export interface McpSetup {
+  folder: string;
+  command: string;
+  args: string[];
+  claude: string;
+  codex: string;
+  platform: 'mac' | 'windows';
+}
+
+export type McpClient = 'claude' | 'chatgpt' | 'codex';
+
 export interface DocamoleDesktop {
+  mcp?: {
+    chooseProject(): Promise<McpSetup | null>;
+    test(): Promise<boolean>;
+    openGuide(client: McpClient): Promise<void>;
+  };
+  updates?: DesktopUpdates;
   pickFiles(): Promise<DesktopHandle[]>;
   dropped(files: File[]): Promise<DesktopHandle[]>;
   chooseFolder(): Promise<DesktopHandle | null>;

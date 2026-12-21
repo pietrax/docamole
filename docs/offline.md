@@ -47,6 +47,10 @@ The MCP server always uses offline rendering.
 
 Desktop alpha.2 and later first convert common formatting into structured document elements, including `<br>`, bold, italic and explicit page breaks. Comments are skipped. Unsupported instructions are shown as literal text with a review notice. The original file stays untouched. The same offline validation then checks the result, including images. Page breaks use a fixed output instruction for each format. The CLI and MCP continue to reject raw markup in offline mode.
 
+### Desktop network settings
+
+Starting with Desktop 3.0.0, the app checks for releases daily while running. Turn this off in **Updates** for manual checks only. [App updates](desktop.md#update-the-app) use docamole.dev and GitHub. Team template downloads and links to external guides also require a connection. The local MCP process does not check for updates. Your assistant may use its own network services.
+
 ## Without --offline
 
 Standard rendering is less strict, but it still keeps a document inside its own folder, so you can render Markdown received from other people without exposing other files on your computer.

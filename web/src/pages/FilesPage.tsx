@@ -11,9 +11,10 @@ interface FilesProps {
   choice: string | null;
   select: (id: string) => void;
   catalog: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }
 
-export function FilesPage({ desktop, active, toolsReady, choice, select, catalog }: FilesProps) {
+export function FilesPage({ desktop, active, toolsReady, choice, select, catalog, onBusyChange }: FilesProps) {
   const { lang, t: tr } = useI18n();
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [defaultRef, setDefaultRef] = useState('');
@@ -51,6 +52,7 @@ export function FilesPage({ desktop, active, toolsReady, choice, select, catalog
     lock.current = true;
     setError('');
     setBusy(true);
+    onBusyChange?.(true);
     try {
       await task();
     } catch {
@@ -58,6 +60,7 @@ export function FilesPage({ desktop, active, toolsReady, choice, select, catalog
     } finally {
       lock.current = false;
       setBusy(false);
+      onBusyChange?.(false);
     }
   }
 

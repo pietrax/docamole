@@ -12,12 +12,23 @@ it('keeps the existing browser editor independent of desktop integration', () =>
   expect(markup).toContain('aria-pressed="true">Convert');
   expect(markup).not.toContain('files-drop');
   expect(markup).not.toContain('>Team<');
+  expect(markup).not.toContain('>MCP<');
+  expect(markup).not.toContain('app-updates');
+  expect(markup).not.toContain('<svg');
 });
 
 it('opens desktop on the file drop zone with both formats selected', () => {
-  vi.stubGlobal('window', { docamoleDesktop: { team: {} } });
+  vi.stubGlobal('window', { docamoleDesktop: { team: {}, updates: {} } });
   const markup = renderToStaticMarkup(createElement(App));
-  expect(markup).toContain('aria-pressed="true">Files');
+  expect(markup).toMatch(/aria-pressed="true"><svg[^>]*aria-hidden="true">.*?<\/svg>Files<\/button>/);
+  const nav = markup.match(/<nav>(.*?)<\/nav>/)?.[1] ?? '';
+  expect(nav.match(/<svg /g)).toHaveLength(5);
+  for (const label of ['Files', 'Paste text', 'Templates', 'Team', 'MCP']) {
+    expect(nav).toContain('</svg>' + label + '</button>');
+  }
+  expect(markup).toContain('aria-controls="app-updates"');
+  expect(markup).toContain('aria-label="Updates"');
+  expect(markup).toContain('<dialog id="app-updates"');
   expect(markup).toContain('Drop Markdown files here');
   expect(markup).toContain('Choose files');
   expect(markup).toContain('>Team<');

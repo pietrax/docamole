@@ -4,6 +4,22 @@ Give an assistant two tools to discover installed templates and turn an existing
 Markdown file into new PDF and Word documents. The client starts `docamole mcp`
 over standard input and output. It does not need a web server, port or API key.
 
+## Connect from Docamole Desktop
+
+In Desktop 3.0.0 or later, open **MCP**. The app includes the server, document tools and runtime. It can stay open while your assistant uses it.
+
+1. Choose a dedicated project folder containing Markdown files. The server can render files in its subfolders and write new PDF and Word files beside their sources. Keep unrelated documents outside the folder.
+2. Select **Test local server** to check that the installed app responds with the two expected tools.
+3. Pick your client. Copy the generated settings and keep existing server entries intact.
+   - **[Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers)** — Open Settings → Developer → Edit Config. Add the Docamole entry under `mcpServers` or paste the entire JSON into an empty file. Save, quit Claude and reopen it.
+   - **[ChatGPT Desktop](https://developers.openai.com/codex/mcp/)** — In Settings → MCP servers, add a server named `docamole` using STDIO. Copy the command and each argument separately, save and restart. Use `/mcp` to check the connection where supported.
+   - **Codex** — Add or update the generated `[mcp_servers.docamole]` table in `~/.codex/config.toml`. Clients on the same Codex host share this configuration.
+4. Ask the assistant to list templates. Review each tool request before approving it. The client can see template details, relative output paths and warnings. To use a different project or move the app, regenerate and replace that entry.
+
+ChatGPT web uses a separate connection. For workspaces that allow custom MCP servers, the [Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) explains how to connect an authorized tunnel client to the same stdio command. Keep credentials outside Docamole. The desktop app does not open a public port or set up a tunnel.
+
+## Connect from the CLI
+
 Run `docamole doctor` in the same environment first. Keep Node.js, Pandoc
 and Typst on the client's PATH. When using a source checkout, build once with
 `npm run build` and run `node` with the absolute path to `bin/docamole.js` and

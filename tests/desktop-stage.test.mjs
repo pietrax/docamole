@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { download, toolArchives } from '../desktop/tools.mjs';
-import { stageFiles } from '../desktop/stage.mjs';
+import { restoreDesktopVersion, stageFiles } from '../desktop/stage.mjs';
 
 // Staging asks npm for the production dependency tree, so it needs npm's own CLI.
 const skip = !process.env.npm_execpath && 'run through npm run desktop:test, which provides npm_execpath';
@@ -24,7 +24,8 @@ test('a production-only staged copy serves the UI and built-in catalog independe
   assert.equal(pkg.devDependencies, undefined);
   const modules = await readdir(join(dir, 'node_modules'));
   assert.ok(!modules.includes('electron') && !modules.includes('vite'));
-  assert.deepEqual((await readdir(join(dir, 'desktop'))).sort(), ['bridge.mjs', 'main.mjs', 'preload.cjs']);
+  assert.deepEqual((await readdir(join(dir, 'desktop'))).sort(), ['bridge.mjs', 'main.mjs', 'mcp.mjs', 'preload.cjs',
+    'update-feed.mjs', 'update-windows.mjs', 'updates.mjs']);
   const staged = path => import(pathToFileURL(join(dir, path)).href);
   const { buildServer } = await staged('dist/server/app.js');
   const { HOME, serveDesktop, serialQueue } = await staged('desktop/bridge.mjs');
@@ -71,4 +72,15 @@ test('missing bundled helpers never fall back to working tools on PATH', async t
       code: 'ENOENT', path: join(tmp, name + (process.platform === 'win32' ? '.exe' : '')),
     });
   }
+});
+
+test('the app keeps its preview channel even when native packaging strips the suffix', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'docamole-package-'));
+  t.after(() => rm(temp, { force: true, recursive: true }));
+  await mkdir(join(temp, 'app'));
+  const manifest = join(temp, 'app/package.json');
+  const app = JSON.parse(await readFile(new URL('../desktop/package.json', import.meta.url)));
+  await writeFile(manifest, JSON.stringify({ version: app.version.split('-')[0], main: 'desktop/main.mjs' }));
+  await restoreDesktopVersion(temp);
+  assert.deepEqual(JSON.parse(await readFile(manifest)), { version: app.version, main: 'desktop/main.mjs' });
 });

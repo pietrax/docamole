@@ -27,7 +27,8 @@ export async function stageFiles(dir, npm = process.env.npm_execpath) {
   for (const file of ['LICENSE', 'dist', 'assets', 'templates']) {
     await cp(join(root, file), join(dir, file), { recursive: true, filter: (p) => !p.endsWith('.js.map') });
   }
-  for (const file of ['main.mjs', 'bridge.mjs', 'preload.cjs']) {
+  for (const file of ['bridge.mjs', 'main.mjs', 'mcp.mjs', 'preload.cjs',
+    'update-feed.mjs', 'update-windows.mjs', 'updates.mjs']) {
     await copyFile(join(import.meta.dirname, file), join(dir, 'desktop', file));
   }
   await access(join(dir, 'dist/web/index.html'));
@@ -37,4 +38,12 @@ export async function stageFiles(dir, npm = process.env.npm_execpath) {
   await writeFile(join(dir, 'package.json'), JSON.stringify({
     ...metadata, main: 'desktop/main.mjs', dependencies,
   }, null, 2));
+}
+
+export async function restoreDesktopVersion(resources) {
+  // Packager writes the numeric native version over the package's SemVer.
+  // Restore the preview suffix before signing and computing the Windows inventory.
+  const metadata = join(resources, 'app/package.json');
+  const packaged = JSON.parse(await readFile(metadata, 'utf8'));
+  await writeFile(metadata, JSON.stringify({ ...packaged, version: app.version }, null, 2));
 }

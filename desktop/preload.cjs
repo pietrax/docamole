@@ -18,6 +18,24 @@ if (process.isMainFrame && location.href.split('#')[0] === 'docamole://app/') {
     chooseFolder: () => call('chooseFolder'),
     render: options => call('render', options),
     reveal: id => call('reveal', id),
+    updates: {
+      status: () => call('updateStatus'),
+      check: () => call('checkUpdates'),
+      setAutomatic: value => call('setAutomatic', value),
+      download: () => call('downloadUpdate'),
+      restart: () => call('restartForUpdate'),
+      openRelease: () => call('openUpdateRelease'),
+      onChange: listener => {
+        const receive = (_event, state) => listener(state);
+        ipcRenderer.on('docamole:update', receive);
+        return () => { ipcRenderer.removeListener('docamole:update', receive); };
+      },
+    },
+    mcp: process.argv?.includes('--docamole-packaged') ? {
+      chooseProject: () => call('chooseMcpProject'),
+      test: () => call('testMcp'),
+      openGuide: key => call('openMcpGuide', key),
+    } : undefined,
     team: {
       list: () => call('list'),
       inspect: url => call('inspect', url),

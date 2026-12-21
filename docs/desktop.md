@@ -1,6 +1,6 @@
 # Docamole Desktop
 
-Docamole Desktop 3.0.0-alpha.4 is a [development preview](#build-and-test-from-source) for macOS (Apple silicon and Intel) and Windows (x64).
+Docamole Desktop 3.0.0 is available for macOS (Apple silicon and Intel) and Windows (x64).
 
 Extract the ZIP. On Mac, move `Docamole.app` to Applications and open it. On Windows, keep the folder together and open `Docamole.exe`. The app includes everything needed for local PDF and Word export, including Pandoc and Typst. A template can include its own fonts for preview, PDF and editable Word documents. No system font installation is required for those families.
 
@@ -13,6 +13,20 @@ Extract the ZIP. On Mac, move `Docamole.app` to Applications and open it. On Win
 Docamole preserves your originals. The sample folder already contains both outputs, so the new pair gets the next available number, `fleet (2).pdf` and `fleet (2).docx`. If a file fails, **Convert** retries only unfinished files.
 
 Desktop always uses [offline rendering](offline.md). Files and pasted text support common HTML formatting, line breaks inside tables and explicit page breaks. Docamole leaves the original file alone. It displays unsupported commands as text and flags the result for review. Keep PNG or JPEG images under the Markdown folder and use relative paths. Remote images are rejected. Export diagrams to PNG first.
+
+## Update the app
+
+If you used an alpha build, install 3.0.0 once from the release ZIP. Your templates and settings are stored separately. Open **Updates** in the toolbar to see your version, check now or turn off the daily check. Document conversion works without a connection.
+
+1. Choose **Download update** when a newer version is offered. Docamole selects the ZIP for your current installation and checks its SHA-256 and size.
+2. Finish any conversions, save your work and disconnect active MCP clients. Choose **Restart and update**. On macOS, a prepared update also installs when you quit the app normally.
+3. On Windows, keep Docamole in a dedicated writable local folder, separate from your documents. If the contents have changed, extract the release ZIP into a fresh folder. On Mac, move the app out of Downloads before running it.
+
+Preview installations can receive newer previews and stable releases. Stable installations stay on the stable channel. The app checks the [desktop manifest](https://docamole.dev/updates/desktop.json) and verifies matching release information on GitHub before offering a new build. The updater does not send documents or template contents. **Team** checks for template changes separately.
+
+## Connect an assistant
+
+Open **MCP** and choose a project folder. Use **Test local server** to check that the packaged server advertises both tools. Then follow the steps for [Claude Desktop, ChatGPT or Codex](mcp.md#connect-from-docamole-desktop). The test runs locally and leaves your assistant's settings untouched.
 
 ## Share a template privately
 
@@ -41,8 +55,8 @@ npm run desktop:test
 npm run desktop
 ```
 
-`desktop:test` builds the app and checks the UI, file queue, template updates and desktop bridge. Rendering tests require Pandoc and Typst. After closing the app, run `npm run desktop:package` on the target platform. It creates a ZIP, extracts it into a temporary directory and starts the extracted app with an isolated profile and an empty tool search path. It checks the UI, catalog, thumbnail and pasted text, then converts a sample into PDF and Word. The ZIP and its `.zip.sha256` checksum appear in `release/desktop/` after these checks pass.
+`desktop:test` builds the app and checks the UI, file queue, templates, desktop bridge, local MCP setup and updater. The native Windows test exercises installation and rollback on Windows. Rendering tests require Pandoc and Typst. After closing the app, run `npm run desktop:package` on the target platform. It creates a ZIP, extracts it into a temporary directory and starts the extracted app with an isolated profile and an empty tool search path. It checks the UI, catalog, thumbnail and pasted text, then converts a sample into PDF and Word. Packaging also checks the exact version in the extracted ZIP and probes its MCP server over stdio. The ZIP and its `.zip.sha256` checksum appear in `release/desktop/` after these checks pass.
 
 The [packager](../desktop/tools.mjs) verifies each archive with SHA-256 before extraction. It includes [Pandoc 3.14](https://github.com/jgm/pandoc/releases/tag/3.14) and [Typst 0.15.1](https://github.com/typst/typst/releases/tag/v0.15.1) as separate executables. The Windows build links the C runtime into Typst. Licenses, notices and the Pandoc source archive are in `Contents/Resources/third-party` on macOS and `resources/third-party` on Windows.
 
-The [Desktop preview workflow](../.github/workflows/desktop.yml) keeps test builds for seven days and publishes no release. Preview releases such as [3.0.0-alpha.1](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.1) attach the verified `-notarized` Mac ZIPs and the Windows ZIP from one run, with their checksums. Windows builds are unsigned. Mac artifacts ending in `-preview` are ad hoc builds. For distribution, use only the `-notarized` artifacts produced by the [Apple signing jobs](apple-signing.md).
+The [Desktop preview workflow](../.github/workflows/desktop.yml) keeps test builds for seven days and publishes no release. Desktop releases attach the verified `-notarized` Mac ZIPs and the Windows ZIP from one run, with their checksums. Windows builds are unsigned. Mac artifacts ending in `-preview` are ad hoc builds. For distribution, use only the `-notarized` artifacts produced by the [Apple signing jobs](apple-signing.md).

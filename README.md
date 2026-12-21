@@ -13,15 +13,15 @@
 
 ## Download Docamole Desktop
 
-**3.0.0-alpha.4** · Preview for macOS and Windows · [Setup instructions](#desktop-preview)
+**3.0.0** · Stable for macOS and Windows · [Setup instructions](#desktop-app)
 
-| Download | Size |
-| --- | ---: |
-| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.4/docamole-3.0.0-alpha.4-macos-arm64-notarized.zip)** | 192 MiB |
-| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.4/docamole-3.0.0-alpha.4-macos-x64-notarized.zip)** | 185 MiB |
-| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.4/docamole-3.0.0-alpha.4-windows-x64.zip)** | 234 MiB |
+| Download | Processor |
+| --- | --- |
+| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-macos-arm64-notarized.zip)** | ARM64 |
+| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-macos-x64-notarized.zip)** | x64 |
+| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0/docamole-3.0.0-windows-x64.zip)** | x64 |
 
-Both Mac apps are signed and notarized. Windows may show a SmartScreen warning because the app is unsigned. [Release notes and checksums](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.4)
+Both Mac apps are signed and notarized. Windows may show a SmartScreen warning because the app is unsigned. [Release notes and checksums](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0)
 
 **Stable CLI and integrations · 2.0.0**
 
@@ -39,16 +39,18 @@ Want to try a few lines first? The [browser playground](https://docamole.dev/#pl
 
 ## Installation
 
-### Desktop preview
+### Desktop app
 
 Desktop runs on macOS and Windows. On Linux, use the [CLI and local web editor](#cli-and-local-web-editor).
 
-**The [Desktop downloads](#download-docamole-desktop) include Pandoc and Typst.** Check the ZIP against its matching [SHA-256 file](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.4) and extract it. You can export PDFs and Word documents offline from the first launch.
+**The [Desktop downloads](#download-docamole-desktop) include Pandoc and Typst.** Check the ZIP against its matching [SHA-256 file](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0) and extract it. You can export PDFs and Word documents offline from the first launch.
 
 - **Mac** — Move `Docamole.app` to Applications and open it.
-- **Windows** — Keep the extracted folder together and launch `Docamole.exe`.
+- **Windows** — Extract into a dedicated writable folder and launch `Docamole.exe`.
 
-To test a build newer than this preview, sign in to GitHub, open a [successful run](https://github.com/pietrax/docamole/actions?query=workflow%3A%22Desktop+preview%22+branch%3Afeature%2Fv3-desktop+is%3Asuccess) and scroll to **Artifacts**. Choose `docamole-macos-arm64-notarized` for Apple silicon, `docamole-macos-x64-notarized` for Intel or `docamole-windows-x64-preview` for Windows. GitHub keeps these test builds for seven days. If they have expired, [build from source](#build-from-source).
+Starting with **3.0.0**, open [Updates](docs/desktop.md#update-the-app) to check for new versions or [MCP](docs/mcp.md#connect-from-docamole-desktop) to set up Claude Desktop, ChatGPT or Codex. Earlier previews require a one-time manual upgrade.
+
+To test a development build, sign in to GitHub, open a [successful run](https://github.com/pietrax/docamole/actions?query=workflow%3A%22Desktop+preview%22+branch%3Afeature%2Fv3-desktop+is%3Asuccess) and scroll to **Artifacts**. Choose `docamole-macos-arm64-notarized` for Apple silicon, `docamole-macos-x64-notarized` for Intel or `docamole-windows-x64-preview` for Windows. GitHub keeps these test builds for seven days. If they have expired, [build from source](#build-from-source).
 
 ### CLI and local web editor
 
@@ -158,7 +160,7 @@ In Desktop, open **Templates**. For the local web editor, run `docamole serve --
 2. Choose fonts and colors, add a PNG, JPEG or self-contained SVG logo, and configure the cover, running header and footer. Use `{client}` or `{protocol}` for the custom fields in the brief above.
 3. Click **Save**. Choose **Use template** in Desktop to return to your files, or **Set as default** to reuse the template for future conversions.
 
-From Desktop 3.0.0-alpha.4, [include static TrueType fonts and their licenses in the template](docs/templates.md#bundle-fonts-with-a-template) to share the same typefaces without installing them. Choose **Justify body text** for justified paragraphs in PDF and Word. **Word edits stay in the exported document.** Apply them to the Markdown source if you want them in the next PDF or Word export.
+In Desktop, [include static TrueType fonts and their licenses in the template](docs/templates.md#bundle-fonts-with-a-template) to share the same typefaces without installing them. Choose **Justify body text** for justified paragraphs in PDF and Word. **Word edits stay in the exported document.** Apply them to the Markdown source if you want them in the next PDF or Word export.
 
 ## Keep the team on the same revision
 

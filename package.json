@@ -1,6 +1,6 @@
 {
   "name": "docamole",
-  "version": "3.0.0-alpha.4",
+  "version": "3.0.0",
   "description": "Create branded PDFs and editable Word documents from Markdown",
   "type": "module",
   "license": "MIT",
@@ -22,7 +22,7 @@
     "desktop:setup": "npm --prefix desktop ci --ignore-scripts --no-fund --no-audit",
     "desktop": "npm run build && npm --prefix desktop start",
     "desktop:package": "npm run build && npm --prefix desktop run package",
-    "desktop:test": "npm run build && vitest run desktop team && node --test tests/desktop-shell.test.mjs tests/desktop-stage.test.mjs tests/desktop-apple.test.mjs"
+    "desktop:test": "npm run build && vitest run desktop team && node --test tests/desktop-shell.test.mjs tests/desktop-stage.test.mjs tests/desktop-apple.test.mjs tests/desktop-mcp.test.mjs tests/desktop-update-feed.test.mjs tests/desktop-updates.test.mjs tests/desktop-update-windows.test.mjs"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",

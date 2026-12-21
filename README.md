@@ -243,7 +243,7 @@ Docamole was previously called mdpress. You can keep your templates, settings an
 
 ## Build from source
 
-Use Git, Node.js 24+, npm, Pandoc and Typst. Clone the desktop branch explicitly.
+Use Git, Node.js 24+, npm, Pandoc and Typst. Use the release tag to build the same version as the downloads above.
 
 ```sh
 git clone --branch desktop-v3.0.0 https://github.com/pietrax/docamole.git

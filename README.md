@@ -16,17 +16,17 @@
 
 ## Download Docamole Desktop
 
-**3.0.0-alpha.3** · Preview for macOS and Windows · [Desktop guide](https://github.com/pietrax/docamole/blob/desktop-v3.0.0-alpha.3/docs/desktop.md)
+**3.0.0-alpha.4** · Preview for macOS and Windows · [Desktop guide](https://github.com/pietrax/docamole/blob/desktop-v3.0.0-alpha.4/docs/desktop.md)
 
-Drop Markdown files into the app to create branded PDFs and editable Word documents offline. Pandoc and Typst are included.
+Drop Markdown files into the app to create branded PDFs and editable Word documents offline. Pandoc and Typst are included. [Bundle fonts with your templates](https://github.com/pietrax/docamole/blob/desktop-v3.0.0-alpha.4/docs/templates.md#bundle-fonts-with-a-template) and justify body paragraphs in both formats.
 
 | Download | Size |
 | --- | ---: |
-| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.3/docamole-3.0.0-alpha.3-macos-arm64-notarized.zip)** | 192 MiB |
-| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.3/docamole-3.0.0-alpha.3-macos-x64-notarized.zip)** | 185 MiB |
-| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.3/docamole-3.0.0-alpha.3-windows-x64.zip)** | 234 MiB |
+| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.4/docamole-3.0.0-alpha.4-macos-arm64-notarized.zip)** | 192 MiB |
+| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.4/docamole-3.0.0-alpha.4-macos-x64-notarized.zip)** | 185 MiB |
+| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.4/docamole-3.0.0-alpha.4-windows-x64.zip)** | 234 MiB |
 
-Both Mac apps are signed and notarized. Windows may show a SmartScreen warning because the app is unsigned. [Release notes and checksums](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.3)
+Both Mac apps are signed and notarized. Windows may show a SmartScreen warning because the app is unsigned. [Release notes and checksums](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.4)
 
 ## Try Docamole in your browser or terminal
 

@@ -1,6 +1,6 @@
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, delimiter, dirname, extname, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { Catalog, isSelfContainedSvg } from './catalog.js';
 import { defaultTemplateRef } from './config.js';
 import { assertDeps } from './deps.js';
@@ -9,10 +9,12 @@ import { MdpressError } from './errors.js';
 import { t, type Language, type Params } from '../i18n/index.js';
 import { CommandError, run } from './exec.js';
 import { listFonts } from './fonts.js';
+import { readFontAssets, type FontAsset } from './font-assets.js';
 import { readFrontmatter, type DocMeta } from './frontmatter.js';
 import { resolveOptions, type EffectiveOptions, type Format, type RenderOverrides } from './options.js';
 import { assetsDir } from './paths.js';
 import type { Template } from './theme.js';
+import { prepareDocument } from './offline.js';
 import { buildTypstTemplate } from './typst.js';
 
 export type RenderKind = Format | 'png';
@@ -24,9 +26,12 @@ export interface RenderRequest {
   /** Title used for {title} and the cover when the front-matter has none. */
   fallbackTitle: string;
   template: Template;
+  /** Validated faces from the resolved catalog entry, never from Markdown. */
+  fontAssets?: readonly FontAsset[];
   logoPath: string | null;
   kind: RenderKind;
   offline?: boolean;
+  desktop?: boolean;
   mermaid?: boolean;
   /** Text pasted into a browser has no local asset directory. */
   pasted?: boolean;
@@ -46,6 +51,7 @@ export interface RenderResult {
 }
 
 const FILTERS = {
+  pageBreak: join(assetsDir, 'filters', 'pagebreak.lua'),
   variables: join(assetsDir, 'filters', 'variables.lua'),
   offline: join(assetsDir, 'filters', 'offline.lua'),
   images: join(assetsDir, 'filters', 'images.lua'),
@@ -104,44 +110,53 @@ function defaultReferenceDocx(): Promise<Buffer> {
   return baseReference;
 }
 
+// The writers read the document checked by prepareDocument, never the source Markdown.
 function readerArgs(req: RenderRequest, meta: DocMeta): string[] {
   return [
-    'input.md', '-f', req.offline ? 'json' : 'markdown',
+    'input.json', '-f', 'json',
     ...(req.offline ? ['--sandbox'] : []),
+    ...(req.offline && req.desktop ? ['--lua-filter', FILTERS.pageBreak] : []),
     ...(meta.variables ? ['--lua-filter', FILTERS.variables] : []),
   ];
 }
 
-// A Typst project cannot span drive letters. The Windows image filter stages
-// assets under the render folder, where both writers can use portable names.
-function stageMedia(req: RenderRequest): boolean {
-  return Boolean(req.offline) || process.platform === 'win32';
-}
-
-function imageEnv(req: RenderRequest) {
-  return { MDPRESS_BASE: req.baseDir, MDPRESS_STAGE: stageMedia(req) ? '1' : '' };
+// Every local image and the logo are staged under the render folder, the Typst
+// project root. Neither images nor raw Typst can read files outside it, and a
+// Typst project cannot span drive letters on Windows.
+function imageEnv(work: string) {
+  return { MDPRESS_BASE: work, MDPRESS_STAGE: '1' };
 }
 
 async function renderTypst(req: RenderRequest, meta: DocMeta, eff: EffectiveOptions, work: string, kind: 'pdf' | 'png') {
+  const faces = req.fontAssets ?? [];
+  const families = [...new Set(faces.map((face) => face.family))];
+  if (faces.length) {
+    // Typst scans the whole directory. Expose only validated faces, never the source folder.
+    await mkdir(join(work, 'fonts'));
+    for (const [index, face] of faces.entries()) {
+      await writeFile(join(work, 'fonts', `face-${index}.ttf`), face.data, { flag: 'wx' });
+    }
+  }
+  const system = await typstFonts();
   const template = buildTypstTemplate({
     template: req.template,
-    logoPath: req.logoPath && stageMedia(req) ? basename(req.logoPath) : req.logoPath,
+    logoPath: req.logoPath ? basename(req.logoPath) : null,
     variables: meta.variables,
     cover: eff.cover,
     toc: eff.toc,
     fallbackTitle: req.fallbackTitle,
-    fonts: await typstFonts(),
+    fonts: families.length ? [...families, ...(system ?? [])] : system,
   });
   await writeFile(join(work, 'template.typ'), template);
   const pandoc = await run(
     'pandoc',
     [...readerArgs(req, meta), '-t', 'typst', '--template', 'template.typ',
       ...(req.offline ? [] : ['--lua-filter', FILTERS.images]), '-o', 'doc.typ'],
-    { cwd: work, env: imageEnv(req) },
+    { cwd: work, env: imageEnv(work) },
   );
   const out = kind === 'pdf' ? 'doc.pdf' : 'page.png';
-  // Keep the original file context for Unix SVGs with relative dependencies.
-  const args = ['compile', '--root', stageMedia(req) ? '.' : '/', 'doc.typ', out];
+  const args = ['compile', '--root', '.', 'doc.typ', out];
+  if (faces.length) args.push('--font-path', 'fonts');
   if (kind === 'png') args.push('--pages', '1', '--format', 'png', '--ppi', '48');
   const typst = await run('typst', args, { cwd: work });
   return { data: await readFile(join(work, out)), warnings: collectWarnings(pandoc.stderr, typst.stderr) };
@@ -174,16 +189,15 @@ async function renderDocx(req: RenderRequest, meta: DocMeta, eff: EffectiveOptio
     logo,
   });
   await writeFile(join(work, 'reference.docx'), reference);
-  const resourcePath = stageMedia(req) ? '.' : req.mermaid ? ['.', req.baseDir].join(delimiter) : req.baseDir;
   const coverLogo = eff.cover && template.cover.showLogo && rasterLogoPath ? rasterLogoPath : '';
   const args = [
     ...readerArgs(req, meta), '-t', 'docx',
     '--reference-doc', 'reference.docx',
     // Stage document assets first, before docx.lua adds the prepared logo.
-    ...(!req.offline && stageMedia(req) ? ['--lua-filter', FILTERS.images] : []),
+    ...(!req.offline ? ['--lua-filter', FILTERS.images] : []),
     '--lua-filter', FILTERS.docx,
     ...(req.offline ? ['--lua-filter', FILTERS.offline] : []),
-    `--resource-path=${resourcePath}`,
+    '--resource-path=.',
     '-o', 'out.docx',
   ];
   if (template.headings.numbered) args.push('--number-sections');
@@ -191,10 +205,10 @@ async function renderDocx(req: RenderRequest, meta: DocMeta, eff: EffectiveOptio
   const pandoc = await run('pandoc', args, {
     cwd: work,
     env: {
-      ...imageEnv(req),
+      ...imageEnv(work),
       MDPRESS_COVER: eff.cover ? '1' : '',
       MDPRESS_TOC: eff.toc ? '1' : '',
-      MDPRESS_LOGO: stageMedia(req) ? basename(coverLogo) : coverLogo,
+      MDPRESS_LOGO: basename(coverLogo),
       MDPRESS_LOGO_HEIGHT: `${template.logo.height * 2}mm`,
       MDPRESS_FIELDS: template.cover.fields.length > 0 ? template.cover.fields.join(',') : 'none',
       MDPRESS_FALLBACK_TITLE: req.fallbackTitle,
@@ -202,11 +216,18 @@ async function renderDocx(req: RenderRequest, meta: DocMeta, eff: EffectiveOptio
   });
   // The cover logo would end up in the document properties title: rewrite it as plain text.
   const plainTitle = eff.cover && template.cover.showLogo && req.logoPath ? (meta.title ?? req.fallbackTitle) : undefined;
-  const data = await finalizeDocx(await readFile(join(work, 'out.docx')), { updateFields: eff.toc, title: plainTitle });
+  const data = await finalizeDocx(await readFile(join(work, 'out.docx')), {
+    updateFields: eff.toc, title: plainTitle, justify: template.blocks.justify,
+  }, req.fontAssets);
   return { data, warnings: collectWarnings(pandoc.stderr) };
 }
 
 export async function render(req: RenderRequest): Promise<RenderResult> {
+  for (const file of req.template.fonts.files ?? []) {
+    if (/\.ttf$/i.test(file) && !req.fontAssets?.some((face) => face.file === file)) {
+      throw new MdpressError('errors.fontInvalid', 'BAD_INPUT', { file });
+    }
+  }
   if (req.offline && req.mermaid) throw new MdpressError('errors.offlineMermaid', 'BAD_INPUT');
   await assertDeps();
   const meta = readFrontmatter(req.markdown);
@@ -217,24 +238,26 @@ export async function render(req: RenderRequest): Promise<RenderResult> {
   }
   const work = await mkdtemp(join(tmpdir(), 'docamole-'));
   try {
-    let input = req.markdown;
-    if (req.offline) {
-      const { prepareOffline } = await import('./offline.js');
-      input = await prepareOffline(input, req.pasted ? work : req.baseDir, work);
-    } else if (req.mermaid) {
+    let markdown = req.markdown;
+    if (req.mermaid) {
       const { prepareMermaid } = await import('./mermaid.js');
-      input = await prepareMermaid(input, work);
+      markdown = await prepareMermaid(markdown, work);
     }
-    if (req.logoPath && stageMedia(req)) {
+    const prepared = await prepareDocument(markdown, req.pasted ? work : req.baseDir, work, {
+      offline: Boolean(req.offline),
+      desktop: req.desktop,
+      mermaid: req.mermaid,
+    });
+    if (req.logoPath) {
       const logoPath = join(work, 'brand' + extname(req.logoPath).toLowerCase());
       await copyFile(req.logoPath, logoPath);
       req = { ...req, logoPath };
     }
     if (meta.variables) await writeFile(join(work, 'variables.json'), JSON.stringify(meta.variables));
-    await writeFile(join(work, 'input.md'), input);
+    await writeFile(join(work, 'input.json'), prepared.json);
     const { data, warnings } =
       req.kind === 'docx' ? await renderDocx(req, meta, eff, work) : await renderTypst(req, meta, eff, work, req.kind);
-    return { data, warnings, workDir: req.debug ? work : null };
+    return { data, warnings: [...prepared.warnings, ...warnings], workDir: req.debug ? work : null };
   } catch (err) {
     if (err instanceof CommandError) {
       throw new MdpressError(req.debug ? 'errors.renderFailedWorkDir' : 'errors.renderFailed', 'RENDER_FAILED', {
@@ -263,6 +286,7 @@ export function outputPaths(input: string, output?: string): Record<Format, stri
 
 export interface RenderFileOptions {
   offline?: boolean;
+  desktop?: boolean;
   mermaid?: boolean;
   templateRef?: string;
   formats: Format[];
@@ -288,6 +312,7 @@ export async function renderFile(file: string, opts: RenderFileOptions): Promise
   }
   const catalog = opts.catalog ?? Catalog.default();
   const entry = await catalog.resolve(opts.templateRef ?? (await defaultTemplateRef()));
+  const fontAssets = await readFontAssets(entry.dir, entry.template);
   const paths = outputPaths(input, opts.output);
   const result: RenderFileResult = { outputs: [], warnings: [], workDirs: [] };
   for (const kind of opts.formats) {
@@ -296,10 +321,12 @@ export async function renderFile(file: string, opts: RenderFileOptions): Promise
       baseDir: dirname(input),
       fallbackTitle: basename(input, extname(input)),
       template: entry.template,
+      fontAssets,
       logoPath: entry.logoPath,
       kind,
       overrides: opts.overrides,
       offline: opts.offline,
+      desktop: opts.desktop,
       mermaid: opts.mermaid,
       debug: opts.debug,
     });

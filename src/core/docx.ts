@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
 import { imageSize } from 'image-size';
 import type { Language } from '../i18n/index.js';
+import type { FontAsset } from './font-assets.js';
 import type { DocMeta } from './frontmatter.js';
 import { PAGE_SIZES_MM, SCALE, lighten, type Band, type Slot, type Template } from './theme.js';
 import { parseBandText } from './variables.js';
@@ -86,6 +88,9 @@ function tableStyle(t: Template): StyleDef {
       '<w:tblPr><w:tblStyleRowBandSize w:val="1"/>' +
       `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(side).join('')}</w:tblBorders>` +
       '<w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+      // Avoid orphaning the last few characters of a row under a repeated header.
+      // Word still flows a row taller than one page over as many pages as needed.
+      '<w:trPr><w:cantSplit/></w:trPr>' +
       `<w:tblStylePr w:type="firstRow"><w:rPr><w:b/><w:bCs/></w:rPr><w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="${hex(t.colors.accent)}"/></w:tcBorders></w:tcPr></w:tblStylePr>` +
       band,
   };
@@ -157,6 +162,8 @@ function buildStyles(ctx: DocxContext): StyleDef[] {
       pPr: `${ctx.cover ? '<w:pageBreakBefore/>' : ''}<w:outlineLvl w:val="9"/>`,
     },
     tableStyle(t),
+    // The band grid must not inherit the body table's bold first row and accent border.
+    { type: 'table', id: 'DocamoleBand', name: 'Docamole Band', custom: true },
   ];
 }
 
@@ -211,7 +218,7 @@ function blip(svg: boolean): string {
 /** 1 twip = 635 EMU. */
 const TWIP_EMU = 635;
 
-function logoDrawing(logo: NonNullable<DocxContext['logo']>, heightMm: number, docPrId: number, maxWidthTwips: number): string {
+function logoDrawing(logo: NonNullable<DocxContext['logo']>, heightMm: number, docPrId: number, maxWidthTwips: number) {
   const dims = imageSize(logo.data);
   let cy = emu(heightMm);
   let cx = Math.round((cy * (dims.width ?? 1)) / (dims.height ?? 1));
@@ -221,7 +228,7 @@ function logoDrawing(logo: NonNullable<DocxContext['logo']>, heightMm: number, d
     cy = Math.round((cy * maxCx) / cx);
     cx = maxCx;
   }
-  return (
+  const xml = (
     `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>` +
     `<wp:docPr id="${docPrId}" name="mdpress-logo"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
     `<pic:pic><pic:nvPicPr><pic:cNvPr id="${docPrId}" name="logo"/><pic:cNvPicPr/></pic:nvPicPr>` +
@@ -229,13 +236,20 @@ function logoDrawing(logo: NonNullable<DocxContext['logo']>, heightMm: number, d
     `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
     '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
   );
+  return { xml, height: Math.ceil(cy / TWIP_EMU) };
 }
 
-function bandXml(b: Band, kind: 'hdr' | 'ftr', ctx: DocxContext, docPrId: number): string | null {
+interface WordBand {
+  xml: string;
+  minHeight: number; // twips, including the gap on the body side
+}
+
+function bandXml(b: Band, kind: 'hdr' | 'ftr', ctx: DocxContext, docPrId: number): WordBand | null {
   const t = ctx.template;
   const slots = [b.left, b.center, b.right];
   if (!b.rule && slots.every((s) => isBlank(s, ctx))) return null;
-  const rPr = `<w:rPr>${b.bold ? '<w:b/><w:bCs/>' : ''}${color(t.colors.muted)}${size(b.textSize ?? t.fonts.size * SCALE.small)}</w:rPr>`;
+  const textSize = b.textSize ?? t.fonts.size * SCALE.small;
+  const rPr = `<w:rPr>${b.bold ? '<w:b/><w:bCs/>' : ''}${color(t.colors.muted)}${size(textSize)}</w:rPr>`;
   const { w } = pageDims(t);
   const full = twips(w - t.page.margins.left - t.page.margins.right);
   // Only the center slot in use: one full-width cell (one line, logo not squeezed into a third).
@@ -248,47 +262,72 @@ function bandXml(b: Band, kind: 'hdr' | 'ftr', ctx: DocxContext, docPrId: number
         { slot: b.right, jc: 'right' },
       ];
   const col = Math.floor(full / cellSlots.length);
+  // Allow one line for the paragraph mark, plus the space below an inline image's baseline.
+  const descender = Math.ceil(t.fonts.size * 20 * 0.25);
+  let rowHeight = Math.ceil(t.fonts.size * 20) + descender;
   const cells = cellSlots
     .map(({ slot, jc }) => {
-      const inner =
-        slot.type === 'text'
-          ? slotRuns(slot.value, ctx, rPr)
-          : slot.type === 'logo' && ctx.logo
-            ? logoDrawing(ctx.logo, t.logo.height, docPrId, col)
-            : '';
+      let inner = '';
+      if (slot.type === 'text') {
+        inner = slotRuns(slot.value, ctx, rPr);
+        const lines = inner.split('<w:br/>').length;
+        rowHeight = Math.max(rowHeight, Math.ceil(lines * textSize * 20 * 1.25));
+      } else if (slot.type === 'logo' && ctx.logo) {
+        const drawing = logoDrawing(ctx.logo, t.logo.height, docPrId, col);
+        inner = drawing.xml;
+        rowHeight = Math.max(rowHeight, drawing.height + descender);
+      }
       return `<w:tc><w:tcPr><w:tcW w:w="${col}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="${jc}"/></w:pPr>${inner}</w:p></w:tc>`;
     })
     .join('');
   const nil = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((s) => `<w:${s} w:val="nil"/>`).join('');
   const table =
-    `<w:tbl><w:tblPr><w:tblW w:w="${col * cellSlots.length}" w:type="dxa"/><w:tblBorders>${nil}</w:tblBorders><w:tblLayout w:type="fixed"/>` +
-    '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+    `<w:tbl><w:tblPr><w:tblStyle w:val="DocamoleBand"/><w:tblW w:w="${col * cellSlots.length}" w:type="dxa"/><w:tblBorders>${nil}</w:tblBorders><w:tblLayout w:type="fixed"/>` +
+    '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
     `<w:tblGrid>${`<w:gridCol w:w="${col}"/>`.repeat(cellSlots.length)}</w:tblGrid><w:tr>${cells}</w:tr></w:tbl>`;
   const edge = kind === 'hdr' ? 'bottom' : 'top';
-  const rule = `<w:p><w:pPr><w:pBdr><w:${edge} w:val="single" w:sz="4" w:space="1" w:color="${hex(t.colors.accent)}"/></w:pBdr><w:spacing w:before="0" w:after="0" w:line="120" w:lineRule="exact"/></w:pPr></w:p>`;
-  // Word requires a paragraph after a table: the rule paragraph, or an empty low one.
-  const spacer = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="120" w:lineRule="exact"/></w:pPr></w:p>';
-  const body = kind === 'hdr' ? table + (b.rule ? rule : spacer) : (b.rule ? rule : '') + table + spacer;
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:${kind} ${PART_NS}>${body}</w:${kind}>`;
+  // A separate paragraph keeps a gap even when Word expands a wrapped band
+  // and a table starts directly at the page boundary on a continuation page.
+  const line = (height: number, border = '') =>
+    `<w:p><w:pPr>${border}<w:spacing w:before="0" w:after="0" w:line="${height}" w:lineRule="exact"/></w:pPr></w:p>`;
+  const gap = twips(3);
+  const spacer = 120;
+  const rule = b.rule ? line(spacer, `<w:pBdr><w:${edge} w:val="single" w:sz="4" w:space="1" w:color="${hex(t.colors.accent)}"/></w:pBdr>`) : '';
+  // Word needs a paragraph after each band table. The rule takes 6pt plus 1pt space and a 0.5pt border.
+  const body = kind === 'hdr' ? table + rule + line(gap) : line(gap) + rule + table + line(spacer);
+  return {
+    xml: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:${kind} ${PART_NS}>${body}</w:${kind}>`,
+    minHeight: rowHeight + gap + (b.rule ? spacer + 30 : 0) + (kind === 'ftr' ? spacer : 0),
+  };
 }
 
-function sectPr(ctx: DocxContext, has: { header: boolean; footer: boolean }): string {
+function sectPr(ctx: DocxContext, bands: { header: WordBand | null; footer: WordBand | null }): string {
   const t = ctx.template;
   const { w, h } = pageDims(t);
   const m = t.page.margins;
+  const header = twips(Math.min(12.5, m.top / 2));
+  const footer = twips(Math.min(12.5, m.bottom / 2));
+  let top = Math.max(twips(m.top), header + (bands.header?.minHeight ?? 0));
+  let bottom = Math.max(twips(m.bottom), footer + (bands.footer?.minHeight ?? 0));
+  // An oversized field must not write a margin larger than the page. Let Word
+  // lay out such bands dynamically with the same body-side spacers.
+  if (top + bottom + Math.ceil(t.fonts.size * 20) > twips(h)) {
+    top = twips(m.top);
+    bottom = twips(m.bottom);
+  }
   // With a cover the first page never has a header or footer (as in the PDF).
-  const titlePg = ctx.cover || (has.header && t.header.skipFirstPage) || (has.footer && t.footer.skipFirstPage);
+  const titlePg = ctx.cover || (bands.header && t.header.skipFirstPage) || (bands.footer && t.footer.skipFirstPage);
   const parts: string[] = [];
   const refs = (tag: 'headerReference' | 'footerReference', id: string, skip: boolean) => {
     parts.push(`<w:${tag} w:type="default" r:id="${id}"/>`);
     if (titlePg && !skip && !ctx.cover) parts.push(`<w:${tag} w:type="first" r:id="${id}"/>`);
   };
-  if (has.header) refs('headerReference', 'rIdMdpressHeader', t.header.skipFirstPage);
-  if (has.footer) refs('footerReference', 'rIdMdpressFooter', t.footer.skipFirstPage);
+  if (bands.header) refs('headerReference', 'rIdMdpressHeader', t.header.skipFirstPage);
+  if (bands.footer) refs('footerReference', 'rIdMdpressFooter', t.footer.skipFirstPage);
   parts.push(`<w:pgSz w:w="${twips(w)}" w:h="${twips(h)}"${t.page.orientation === 'landscape' ? ' w:orient="landscape"' : ''}/>`);
   parts.push(
-    `<w:pgMar w:top="${twips(m.top)}" w:right="${twips(m.right)}" w:bottom="${twips(m.bottom)}" w:left="${twips(m.left)}" ` +
-      `w:header="${twips(Math.min(12.5, m.top / 2))}" w:footer="${twips(Math.min(12.5, m.bottom / 2))}" w:gutter="0"/>`,
+    `<w:pgMar w:top="${top}" w:right="${twips(m.right)}" w:bottom="${bottom}" w:left="${twips(m.left)}" ` +
+      `w:header="${header}" w:footer="${footer}" w:gutter="0"/>`,
   );
   if (titlePg) parts.push('<w:titlePg/>');
   return `<w:sectPr>${parts.join('')}</w:sectPr>`;
@@ -317,8 +356,8 @@ export async function buildReferenceDocx(base: Buffer, ctx: DocxContext): Promis
   let logoUsed = false;
 
   const parts = [
-    { name: 'header1', xml: header, relId: 'rIdMdpressHeader', kind: 'header' },
-    { name: 'footer1', xml: footer, relId: 'rIdMdpressFooter', kind: 'footer' },
+    { name: 'header1', xml: header?.xml, relId: 'rIdMdpressHeader', kind: 'header' },
+    { name: 'footer1', xml: footer?.xml, relId: 'rIdMdpressFooter', kind: 'footer' },
   ] as const;
   for (const part of parts) {
     if (!part.xml) continue;
@@ -352,7 +391,7 @@ export async function buildReferenceDocx(base: Buffer, ctx: DocxContext): Promis
   zip.file('[Content_Types].xml', types);
 
   const doc = await read('word/document.xml');
-  const section = sectPr(ctx, { header: Boolean(header), footer: Boolean(footer) });
+  const section = sectPr(ctx, { header, footer });
   const SECT_RE = /<w:sectPr\b[^>]*>[\s\S]*?<\/w:sectPr>/;
   zip.file('word/document.xml', SECT_RE.test(doc) ? doc.replace(SECT_RE, () => section) : doc.replace('</w:body>', () => `${section}</w:body>`));
 
@@ -371,14 +410,100 @@ function scrubImagePaths(xml: string): string {
   });
 }
 
-export async function finalizeDocx(docx: Buffer, opts: { updateFields: boolean; title?: string }): Promise<Buffer> {
+/** Table cells can inherit BodyText too. Only align prose outside tables, preserving explicit alignments. */
+function justifyBody(xml: string): string {
+  let depth = 0;
+  return xml.replace(/<\/?w:tbl\b[^>]*>|<w:pPr\b[^>]*?(?:\/>|>[\s\S]*?<\/w:pPr>)/g, (tag) => {
+    if (tag.startsWith('<w:tbl')) depth++;
+    if (tag.startsWith('</w:tbl')) depth--;
+    if (depth || !/<w:pStyle\b[^>]*\bw:val="(?:FirstParagraph|BodyText)"/.test(tag) || /<w:(?:jc|numPr)\b/.test(tag)) return tag;
+    // CT_PPr requires alignment before these properties.
+    return tag.replace(/<w:(?:textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)\b|<\/w:pPr>/,
+      (next) => `<w:jc w:val="both"/>${next}`);
+  });
+}
+
+/** ISO 29500-1 §17.8.1. Embed the complete face so new text can be typed in Word. */
+function wordFont(data: Buffer, guid: string): Buffer {
+  const mask = Buffer.from(guid.replaceAll('-', ''), 'hex').reverse();
+  const copy = Buffer.from(data);
+  for (let i = 0; i < 32; i++) copy[i] ^= mask[i % 16];
+  return copy;
+}
+
+const EMBED_TAG = { regular: 'embedRegular', bold: 'embedBold', italic: 'embedItalic', boldItalic: 'embedBoldItalic' } as const;
+
+/** Pandoc builds its own font table. Attach fonts only after it has written the document. */
+async function embedFonts(zip: JSZip, assets: readonly FontAsset[]): Promise<void> {
+  const emptyRels = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  const tablePath = 'word/fontTable.xml';
+  const relsPath = 'word/_rels/fontTable.xml.rels';
+  let table = await zip.file(tablePath)?.async('string') ?? `<w:fonts ${PART_NS}></w:fonts>`;
+  if (!table.includes('xmlns:r=')) table = table.replace('<w:fonts', `<w:fonts xmlns:r="${REL_TYPE}"`);
+  let rels = await zip.file(relsPath)?.async('string') ?? emptyRels;
+  const byFamily = new Map<string, Partial<Record<FontAsset['style'], string>>>();
+  for (const [index, asset] of assets.entries()) {
+    const id = `rIdDocamoleFont${index + 1}`;
+    const target = `fonts/docamole${index + 1}.odttf`;
+    const guid = randomUUID().toUpperCase();
+    zip.file(`word/${target}`, wordFont(asset.data, guid));
+    if (!rels.includes(`Id="${id}"`)) {
+      rels = rels.replace('</Relationships>', () =>
+        `<Relationship Id="${id}" Type="${REL_TYPE}/font" Target="${target}"/></Relationships>`);
+    }
+    const faces = byFamily.get(asset.family) ?? {};
+    faces[asset.style] = `<w:${EMBED_TAG[asset.style]} r:id="${id}" w:fontKey="{${guid}}" w:subsetted="false"/>`;
+    byFamily.set(asset.family, faces);
+  }
+  for (const [family, faces] of byFamily) {
+    const name = xmlEscape(family);
+    // CT_Font has a fixed order independent of the order of files in the template.
+    const refs = [faces.regular, faces.bold, faces.italic, faces.boldItalic].join('');
+    let found = false;
+    table = table.replace(/<w:font\b[^>]*?(?:\/>|>[\s\S]*?<\/w:font>)/g, (entry) => {
+      if (!entry.includes(`w:name="${name}"`)) return entry;
+      found = true;
+      return entry.replace(/<w:embed\w+\b[^>]*\/>/g, '')
+        .replace(/\/>$/, '></w:font>').replace('</w:font>', () => `${refs}</w:font>`);
+    });
+    if (!found) table = table.replace('</w:fonts>', () => `<w:font w:name="${name}">${refs}</w:font></w:fonts>`);
+  }
+  zip.file(tablePath, table);
+  zip.file(relsPath, rels);
+
+  const docRels = await zip.file('word/_rels/document.xml.rels')!.async('string');
+  if (!docRels.includes(`Type="${REL_TYPE}/fontTable"`)) {
+    zip.file('word/_rels/document.xml.rels', docRels.replace('</Relationships>', () =>
+      `<Relationship Id="rIdDocamoleFonts" Type="${REL_TYPE}/fontTable" Target="fontTable.xml"/></Relationships>`));
+  }
+  let types = await zip.file('[Content_Types].xml')!.async('string');
+  if (!types.includes('PartName="/word/fontTable.xml"')) {
+    types = types.replace('</Types>', '<Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/></Types>');
+  }
+  if (!/Extension="odttf"/i.test(types)) {
+    types = types.replace('</Types>', '<Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/></Types>');
+  }
+  zip.file('[Content_Types].xml', types);
+}
+
+function enableFontEmbedding(xml: string): string {
+  // Keep the CT_Settings element order and request complete fonts on subsequent saves.
+  return xml.replace(/<w:(?:embedTrueTypeFonts|saveSubsetFonts)\b[^>]*\/>/g, '')
+    .replace(/<w:settings\b[^>]*>(?:\s*<w:(?:writeProtection|view|zoom|removePersonalInformation|removeDateAndTime|doNotDisplayPageBoundaries|displayBackgroundShape|printPostScriptOverText|printFractionalCharacterWidth|printFormsData)\b[^>]*\/>)*/,
+      (prefix) => `${prefix}<w:embedTrueTypeFonts w:val="true"/>`);
+}
+
+export async function finalizeDocx(
+  docx: Buffer, opts: { updateFields: boolean; title?: string; justify?: boolean }, assets: readonly FontAsset[] = [],
+): Promise<Buffer> {
   const zip = await JSZip.loadAsync(docx);
-  let changed = false;
+  let changed = assets.length > 0;
+  if (assets.length) await embedFonts(zip, assets);
 
   const documentFile = zip.file('word/document.xml');
   if (documentFile) {
     const xml = await documentFile.async('string');
-    const scrubbed = scrubImagePaths(xml);
+    const scrubbed = scrubImagePaths(opts.justify ? justifyBody(xml) : xml);
     if (scrubbed !== xml) {
       zip.file('word/document.xml', scrubbed);
       changed = true;
@@ -395,17 +520,20 @@ export async function finalizeDocx(docx: Buffer, opts: { updateFields: boolean; 
     }
   }
 
-  const settingsFile = opts.updateFields ? zip.file('word/settings.xml') : null;
+  const settingsFile = opts.updateFields || assets.length ? zip.file('word/settings.xml') : null;
   if (settingsFile) {
-    const xml = await settingsFile.async('string');
-    if (!xml.includes('w:updateFields')) {
+    const original = await settingsFile.async('string');
+    let xml = assets.length ? enableFontEmbedding(original) : original;
+    if (opts.updateFields && !xml.includes('w:updateFields')) {
       const tag = '<w:updateFields w:val="true"/>';
       const match = AFTER_UPDATE_FIELDS.exec(xml);
-      const updated =
+      xml =
         match && match.index !== undefined
           ? xml.slice(0, match.index) + tag + xml.slice(match.index)
           : xml.replace('</w:settings>', () => `${tag}</w:settings>`);
-      zip.file('word/settings.xml', updated);
+    }
+    if (xml !== original) {
+      zip.file('word/settings.xml', xml);
       changed = true;
     }
   }

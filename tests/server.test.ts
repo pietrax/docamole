@@ -6,6 +6,7 @@ import { Catalog } from '../src/core/catalog.js';
 import { readConfig, writeConfig } from '../src/core/config.js';
 import { builtinTemplatesDir } from '../src/core/paths.js';
 import { t } from '../src/i18n/index.js';
+import { testFont } from './font-fixture.js';
 import { hasTools, makePng, SVG_LOGO, tempDir } from './helpers.js';
 
 let app: FastifyInstance;
@@ -73,6 +74,28 @@ describe('protections (regressions)', () => {
 });
 
 describe('templates', () => {
+  it('updates font bundles atomically, exposing family names only to the matching editor', async () => {
+    const url = '/api/templates/portable/fonts';
+    const put = (files: { file: string; data: string }[]) => app.inject({ method: 'PUT', url, headers: H, payload: { files } });
+    const created = await app.inject({ method: 'POST', url: '/api/templates', headers: H, payload: { slug: 'portable', name: 'Portable' } });
+    expect(created.statusCode).toBe(201);
+    const face = { file: 'Example.ttf', data: testFont('Example').toString('base64') };
+    const bold = { file: 'Example-Bold.ttf', data: testFont('Example', 32).toString('base64') };
+    const license = { file: 'OFL.txt', data: Buffer.from('License').toString('base64') };
+    const result = await put([face, bold, license]);
+    expect(result.json()).toMatchObject({ revision: 2, fonts: { files: ['Example.ttf', 'Example-Bold.ttf', 'OFL.txt'] } });
+    expect((await app.inject({ method: 'GET', url })).json()).toEqual(['Example']);
+    expect((await app.inject({ method: 'GET', url: '/api/templates/standard/fonts' })).json()).toEqual([]);
+    for (const files of [[face, face], [face, { ...bold, file: 'EXAMPLE.TTF' }], [{ ...face, file: '../a.ttf' }],
+      [{ ...face, data: '!' }], [license], [{ ...face, data: license.data }]]) {
+      expect((await put(files)).statusCode).toBe(400);
+    }
+    expect((await app.inject({ method: 'GET', url })).json()).toEqual(['Example']);
+    expect((await put([])).json().revision).toBe(3);
+    expect((await app.inject({ method: 'GET', url })).json()).toEqual([]);
+    expect((await app.inject({ method: 'PUT', url: '/api/templates/standard/fonts', headers: H, payload: { files: [face] } })).statusCode).toBe(403);
+  });
+
   it('lists the built-ins', async () => {
     const list = (await app.inject({ method: 'GET', url: '/api/templates' })).json();
     expect(list.find((x: { slug: string }) => x.slug === 'standard')).toMatchObject({ builtin: true, hasLogo: false });

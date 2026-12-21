@@ -1,0 +1,22 @@
+{
+  "name": "docamole-desktop",
+  "productName": "Docamole",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Render Markdown to PDF and editable Word documents",
+  "author": "Pietro Terranova",
+  "license": "MIT",
+  "type": "module",
+  "main": "main.mjs",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "electron .",
+    "package": "node build.mjs"
+  },
+  "devDependencies": {
+    "@electron/fuses": "2.1.3",
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2",
+    "png2icons": "2.0.1"
+  }
+}

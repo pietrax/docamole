@@ -1,4 +1,13 @@
 import { spawn } from 'node:child_process';
+import { isAbsolute, join } from 'node:path';
+
+let bundledTools: string | undefined;
+
+/** Set by Electron before the first probe. Missing helpers must never fall back to PATH. */
+export function useBundledTools(directory: string): void {
+  if (!isAbsolute(directory)) throw new Error('Expected an absolute tool directory.');
+  bundledTools = directory;
+}
 
 export interface RunOptions {
   cwd?: string;
@@ -24,7 +33,10 @@ export class CommandError extends Error {
 
 export function run(command: string, args: string[], opts: RunOptions = {}): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: opts.cwd, env: { ...process.env, ...opts.env } });
+    const executable = bundledTools && (command === 'pandoc' || command === 'typst')
+      ? join(bundledTools, command + (process.platform === 'win32' ? '.exe' : ''))
+      : command;
+    const child = spawn(executable, args, { cwd: opts.cwd, env: { ...process.env, ...opts.env }, windowsHide: true });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on('data', (d: Buffer) => out.push(d));

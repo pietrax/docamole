@@ -4,7 +4,12 @@ import { useI18n } from '../i18n';
 import { matchesRef, override, type OptionMode } from '../preferences';
 import { saveBlob, useDebouncedEffect, useObjectUrl } from '../util';
 
-export function ConvertPage({ active }: { active: boolean }) {
+interface ConvertProps {
+  active: boolean;
+  onActivity?: (activity: { busy: boolean; draft: boolean }) => void;
+}
+
+export function ConvertPage({ active, onActivity }: ConvertProps) {
   const { t: tr } = useI18n();
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [choice, setChoice] = useState<string | null>(null);
@@ -23,6 +28,11 @@ export function ConvertPage({ active }: { active: boolean }) {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState(0);
+  const draft = markdown.length > 0;
+  useEffect(() => {
+    onActivity?.({ busy: busy || pending > 0, draft });
+  }, [onActivity, busy, pending, draft]);
   const [dragging, setDragging] = useState(false);
   useEffect(() => {
     if (!active) {
@@ -93,11 +103,17 @@ export function ConvertPage({ active }: { active: boolean }) {
   );
 
   async function loadFile(file: File) {
-    setFilename(file.name);
-    setMarkdown(await file.text());
+    setPending((n) => n + 1);
+    try {
+      setFilename(file.name);
+      setMarkdown(await file.text());
+    } finally {
+      setPending((n) => n - 1);
+    }
   }
 
   async function download(format: 'pdf' | 'docx') {
+    setPending((n) => n + 1);
     try {
       const r = await api.render(body(format));
       saveBlob(r.blob, r.filename);
@@ -105,6 +121,8 @@ export function ConvertPage({ active }: { active: boolean }) {
       setError(null);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setPending((n) => n - 1);
     }
   }
 

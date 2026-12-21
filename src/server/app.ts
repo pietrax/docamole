@@ -6,15 +6,18 @@ import { tmpdir } from 'node:os';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import open from 'open';
+import { z } from 'zod';
 import { Catalog, type CatalogEntry } from '../core/catalog.js';
 import { defaultTemplateRef, readConfig, writeConfig, type Config } from '../core/config.js';
 import { checkDeps } from '../core/deps.js';
+import { desktopMessage, desktopWarnings } from '../core/desktop-render.js';
 import { MdpressError, localizeIssue, type ErrorCode } from '../core/errors.js';
 import { listFonts } from '../core/fonts.js';
+import { readFontAssets } from '../core/font-assets.js';
 import { webDistDir } from '../core/paths.js';
 import { renderSample } from '../core/preview.js';
 import { localizeWarning, render } from '../core/render.js';
-import { parseTemplate } from '../core/theme.js';
+import { fontFileList, parseTemplate } from '../core/theme.js';
 import { detectLanguage } from '../i18n/detect.js';
 import { LANGUAGES, isLanguage, normalizeLanguage, t, type Language } from '../i18n/index.js';
 
@@ -31,6 +34,9 @@ const STATUS: Record<ErrorCode, number> = {
 const ALLOWED_HOSTS = ['127.0.0.1', 'localhost'];
 
 const summary = (e: CatalogEntry) => ({ ...e.template, builtin: e.builtin, hasLogo: Boolean(e.logoPath) });
+const fontUpload = z.strictObject({
+  files: z.array(z.strictObject({ file: z.string(), data: z.base64().min(1) })).max(24),
+});
 
 function contentDisposition(filename: string): string {
   const ascii = filename.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '_');
@@ -47,7 +53,7 @@ interface RenderBody {
   cover?: unknown;
 }
 
-export async function buildServer(opts: { catalog?: Catalog; language?: Language; offline?: boolean } = {}): Promise<FastifyInstance> {
+export async function buildServer(opts: { catalog?: Catalog; language?: Language; offline?: boolean; desktop?: boolean } = {}): Promise<FastifyInstance> {
   const catalog = opts.catalog ?? Catalog.default();
   let serverLanguage: Language =
     opts.language ?? detectLanguage({ config: (await readConfig().catch(() => ({}) as Config)).language, env: process.env });
@@ -75,11 +81,12 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
   app.setErrorHandler((err, req, reply) => {
     const lang = requestLanguage(req);
     if (err instanceof MdpressError) {
+      const desktopRender = opts.desktop && (req.routeOptions.url === '/api/render' || req.routeOptions.url === '/api/preview');
       return reply.code(STATUS[err.code]).send({
-        error: err.localize(lang),
+        error: desktopRender ? desktopMessage(err, lang) : err.localize(lang),
         code: err.code,
         key: err.key,
-        params: err.params,
+        params: desktopRender ? {} : err.params,
         errors: err.issues.map((issue) => ({ ...issue, message: localizeIssue(issue, lang) })),
       });
     }
@@ -108,7 +115,7 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
 
   app.get('/api/preferences', async () => ({
     defaultTemplate: await defaultTemplateRef(),
-    offlineRequired: Boolean(opts.offline),
+    offlineRequired: Boolean(opts.desktop || opts.offline),
   }));
 
   app.put<{ Body: { ref?: unknown } | undefined }>('/api/default-template', async (req) => {
@@ -148,6 +155,21 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
     return reply.code(204).send();
   });
 
+  app.get<{ Params: { ref: string } }>('/api/templates/:ref/fonts', async (req) => {
+    const entry = await catalog.resolve(req.params.ref);
+    const faces = await readFontAssets(entry.dir, entry.template);
+    return [...new Set(faces.map((face) => face.family))];
+  });
+
+  app.put<{ Params: { ref: string } }>('/api/templates/:ref/fonts', { bodyLimit: 5 * 1024 * 1024 }, async (req) => {
+    const body = fontUpload.safeParse(req.body);
+    if (!body.success || !fontFileList.safeParse(body.data.files.map(({ file }) => file)).success) {
+      throw new MdpressError('errors.fontInvalid', 'BAD_INPUT', { file: 'fonts' });
+    }
+    const files = new Map(body.data.files.map(({ file, data }) => [file, Buffer.from(data, 'base64')]));
+    return summary(await catalog.setFonts(req.params.ref, files));
+  });
+
   app.put<{ Params: { ref: string } }>('/api/templates/:ref/logo', { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
     const type = req.headers['content-type'] ?? '';
     const ext = type.startsWith('image/png') ? 'png' : type.startsWith('image/jpeg') ? 'jpg' : type.startsWith('image/svg+xml') ? 'svg' : null;
@@ -167,10 +189,13 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
   app.get<{ Params: { ref: string } }>('/api/templates/:ref/thumbnail.png', async (req, reply) => {
     const entry = await catalog.resolve(req.params.ref);
     const logoStamp = entry.logoPath ? String((await stat(entry.logoPath)).mtimeMs) : '';
-    const key = createHash('sha1').update(JSON.stringify(entry.template)).update(logoStamp).digest('hex');
+    const fontAssets = await readFontAssets(entry.dir, entry.template);
+    const hash = createHash('sha256').update(JSON.stringify(entry.template)).update(logoStamp);
+    for (const face of fontAssets) hash.update(face.data);
+    const key = hash.digest('hex');
     let png = thumbnails.get(key);
     if (!png) {
-      png = await renderSample(entry.template, entry.logoPath, 'png');
+      png = await renderSample(entry.template, entry.logoPath, 'png', fontAssets);
       thumbnails.set(key, png);
     }
     return reply.type('image/png').header('cache-control', 'no-cache').send(png);
@@ -192,11 +217,12 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
 
   app.post<{ Body: { template?: unknown; ref?: unknown } | undefined }>('/api/preview', async (req, reply) => {
     const template = parseTemplate(req.body?.template);
-    let logoPath: string | null = null;
-    if (typeof req.body?.ref === 'string' && template.logo.file) {
-      logoPath = (await catalog.resolve(req.body.ref)).logoPath;
-    }
-    return reply.type('application/pdf').send(await renderSample(template, logoPath, 'pdf'));
+    const entry = typeof req.body?.ref === 'string' && (template.logo.file || template.fonts.files?.length)
+      ? await catalog.resolve(req.body.ref) : null;
+    const logoPath = template.logo.file && entry ? entry.logoPath : null;
+    // A draft may change family selections, but cannot select arbitrary files on disk.
+    const faces = entry && template.fonts.files?.length ? await readFontAssets(entry.dir, entry.template) : [];
+    return reply.type('application/pdf').send(await renderSample(template, logoPath, 'pdf', faces));
   });
 
   app.post<{ Body: RenderBody | undefined }>('/api/render', async (req, reply) => {
@@ -212,9 +238,11 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
       baseDir: tmpdir(),
       fallbackTitle: stem,
       template: entry.template,
+      fontAssets: await readFontAssets(entry.dir, entry.template),
       logoPath: entry.logoPath,
       kind: format,
-      offline: Boolean(opts.offline) || b.offline === true,
+      offline: Boolean(opts.desktop || opts.offline) || b.offline === true,
+      desktop: opts.desktop,
       pasted: true,
       overrides: {
         toc: typeof b.toc === 'boolean' ? b.toc : undefined,
@@ -223,10 +251,12 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
     });
     // Reply in the client's protocol without duplicating long warning lists.
     const warningHeader = req.headers['x-docamole'] === '1' ? 'x-docamole-warnings' : 'x-mdpress-warnings';
+    const lang = requestLanguage(req);
+    const warnings = opts.desktop ? desktopWarnings(result.warnings, lang) : result.warnings.map((w) => localizeWarning(w, lang));
     return reply
       .type(format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       .header('content-disposition', contentDisposition(`${stem}.${format}`))
-      .header(warningHeader, encodeURIComponent(JSON.stringify(result.warnings.map((w) => localizeWarning(w, requestLanguage(req))))))
+      .header(warningHeader, encodeURIComponent(JSON.stringify(warnings)))
       .send(result.data);
   });
 

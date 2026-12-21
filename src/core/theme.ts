@@ -2,10 +2,15 @@ import { z } from 'zod';
 import { customAlphabet } from 'nanoid';
 import { LANGUAGES } from '../i18n/index.js';
 import { MdpressError, type Issue } from './errors.js';
+import { isWindowsDeviceName } from './windows.js';
 
 export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 export const ID_RE = /^[a-z0-9]{8}$/;
 export const LOGO_FILE_RE = /^logo\.(png|jpg|svg)$/;
+export const FONT_FILE_RE = /^[a-zA-Z0-9][a-zA-Z0-9._ -]{0,85}\.(?:ttf|txt)$/i;
+export const fontFileName = z.string().regex(FONT_FILE_RE).refine((file) => !isWindowsDeviceName(file));
+export const fontFileList = z.array(fontFileName).max(24)
+  .refine((files) => new Set(files.map((file) => file.toLowerCase())).size === files.length);
 export const newId = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 8);
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
@@ -46,7 +51,7 @@ export const TemplateSchema = z.object({
     margins: z.object({ top: range(0, 80), bottom: range(0, 80), left: range(0, 80), right: range(0, 80) }),
   }),
   colors: z.object({ text: hex, heading: hex, accent: hex, muted: hex }),
-  fonts: z.object({ body: fontName, heading: fontName, mono: fontName, size: range(8, 16) }),
+  fonts: z.object({ body: fontName, heading: fontName, mono: fontName, size: range(8, 16), files: fontFileList.optional() }),
   headings: z.object({ numbered: z.boolean() }),
   header: BandSchema,
   footer: BandSchema,
@@ -55,7 +60,7 @@ export const TemplateSchema = z.object({
     height: range(4, 60),
   }),
   cover: z.object({ enabled: z.boolean(), showLogo: z.boolean(), fields: z.array(CoverFieldSchema) }),
-  blocks: z.object({ tableStriped: z.boolean(), codeBackground: hex, quoteBar: z.boolean() }),
+  blocks: z.object({ tableStriped: z.boolean(), codeBackground: hex, quoteBar: z.boolean(), justify: z.boolean() }),
 });
 
 export type Template = z.infer<typeof TemplateSchema>;
@@ -84,7 +89,7 @@ export const DEFAULTS: Omit<Template, 'id' | 'slug' | 'name'> = {
   },
   logo: { file: null, height: 12 },
   cover: { enabled: false, showLogo: true, fields: ['title', 'subtitle', 'author', 'date'] },
-  blocks: { tableStriped: false, codeBackground: '#f6f8fa', quoteBar: true },
+  blocks: { tableStriped: false, codeBackground: '#f6f8fa', quoteBar: true, justify: false },
 };
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {

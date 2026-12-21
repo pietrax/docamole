@@ -9,7 +9,7 @@ STAGE="$STAGE_ROOT/docamole-$VERSION"
 mkdir -p "$STAGE/docs" "$STAGE/scripts"
 npm run build
 cp -R docamole docamole.cmd mdpress mdpress.cmd bin dist templates assets skills examples releases package.json package-lock.json README.md LICENSE "$STAGE/"
-cp -R docs/{agents,github-action,mcp,mermaid,offline,releasing,templates,variables}.md docs/media "$STAGE/docs/"
+cp -R docs/{agents,apple-signing,desktop,github-action,mcp,mermaid,offline,releasing,templates,variables}.md docs/media "$STAGE/docs/"
 cp scripts/demo.sh scripts/demo.typ "$STAGE/scripts/"
 npm ls --omit=dev --all --parseable > "$STAGE_ROOT/deps"
 node --input-type=module - "$STAGE" "$STAGE_ROOT/deps" <<'JS'

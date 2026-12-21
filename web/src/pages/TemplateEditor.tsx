@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, api, type Issue, type Template, type TemplateSummary } from '../api';
 import { LANGUAGES, type Language } from '../../../src/i18n/index.js';
 import { BandEditor, ColorInput, Field, NumberInput, Toggle } from '../components/fields';
+import { FontBundle } from '../components/FontBundle';
 import { useI18n } from '../i18n';
 import { useDebouncedEffect, useObjectUrl } from '../util';
 
@@ -23,9 +24,10 @@ interface Props {
   initial: TemplateSummary;
   onClose(): void;
   onDuplicate(): void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
+export function TemplateEditor({ initial, onClose, onDuplicate, onDirtyChange }: Props) {
   const { t: tr } = useI18n();
   const readOnly = initial.builtin;
   const [draft, setDraft] = useState<Template>(() => strip(initial));
@@ -35,8 +37,9 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
   const [saveIssues, setSaveIssues] = useState<Record<string, Issue>>({});
   const issues = { ...saveIssues, ...previewIssues };
   const [message, setMessage] = useState<string | null>(null);
+  const [fontMessage, setFontMessage] = useState<string | null>(null);
   const [previewUrl, setPreview] = useObjectUrl();
-  const [fonts, setFonts] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
   const [logoVersion, setLogoVersion] = useState(() => String(Date.now()));
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const err = (path: string) => {
@@ -46,6 +49,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
   const errors: Record<string, string> = Object.fromEntries(Object.keys(issues).map((path) => [path, err(path) ?? '']));
   const update = (fn: (d: Template) => void) => {
     setMessage(null);
+    setFontMessage(null);
     setSaveIssues({});
     setDraft((prev) => {
       const next = structuredClone(prev);
@@ -55,8 +59,10 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
   };
 
   useEffect(() => {
-    api.fonts().then(setFonts).catch(() => setFonts([]));
-  }, []);
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   useDebouncedEffect(
     () => {
@@ -86,6 +92,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
 
   async function save() {
     const sent = draft;
+    setSaving(true);
     try {
       const res = await api.updateTemplate(sent.id, sent);
       const stored = strip(res);
@@ -97,6 +104,28 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
     } catch (e) {
       if (e instanceof ApiError && e.issues.length > 0) setSaveIssues(toMap(e.issues));
       setMessage((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function replaceFonts(files: File[]) {
+    setFontMessage(null);
+    setSaving(true);
+    try {
+      const res = await api.setTemplateFonts(draft.id, files);
+      // The bundle is stored immediately. Keep any unsaved font choices and other edits.
+      update((d) => {
+        if (res.fonts.files) d.fonts.files = res.fonts.files;
+        else delete d.fonts.files;
+        d.revision = res.revision;
+      });
+      setSaved(strip(res));
+      setFontMessage(tr(files.length ? 'web.editor.fontsSaved' : 'web.editor.fontsRemoved'));
+    } catch (e) {
+      setFontMessage((e as Error).message);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -105,6 +134,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
       setMessage(tr('web.errors.logoType'));
       return;
     }
+    setSaving(true);
     try {
       const res = await api.uploadLogo(draft.id, file);
       update((d) => {
@@ -116,6 +146,8 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
       setLogoVersion(String(Date.now()));
     } catch (e) {
       setMessage((e as Error).message);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -130,7 +162,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
   return (
     <div className="editor">
       <div className="editor-bar">
-        <button onClick={close}>{tr('web.editor.back')}</button>
+        <button onClick={close} disabled={saving}>{tr('web.editor.back')}</button>
         <h2>{tpl.name} <span className="badge">r{tpl.revision}</span></h2>
         {readOnly ? (
           <>
@@ -140,25 +172,19 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
             </button>
           </>
         ) : (
-          <button className="primary" disabled={!dirty} onClick={() => void save()}>
+          <button className="primary" disabled={!dirty || saving} onClick={() => void save()}>
             {tr('web.editor.save')}
           </button>
         )}
       </div>
       {message && (
-        <p className="notice" onClick={() => setMessage(null)}>
+        <p className="notice" role="status" onClick={() => setMessage(null)}>
           {message}
         </p>
       )}
 
       <div className="split">
         <fieldset className="panel form" disabled={readOnly}>
-          <datalist id="docamole-fonts">
-            {fonts.map((f) => (
-              <option key={f} value={f} />
-            ))}
-          </datalist>
-
           <h3>{tr('web.editor.general')}</h3>
           <Field label={tr('web.editor.name')} error={err('name')}>
             <input value={tpl.name} onChange={(e) => update((d) => { d.name = e.target.value; })} />
@@ -224,6 +250,9 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
               <NumberInput value={tpl.fonts.size} min={8} max={16} step={0.5} onChange={(v) => update((d) => { d.fonts.size = v; })} />
             </Field>
           </div>
+          <FontBundle id={tpl.id} files={saved.fonts.files} readOnly={readOnly} busy={saving} onReplace={(files) => void replaceFonts(files)} />
+          {fontMessage && <p className="notice" role="status" onClick={() => setFontMessage(null)}>{fontMessage}</p>}
+          <Toggle label={tr('web.editor.justify')} checked={tpl.blocks.justify} onChange={(v) => update((d) => { d.blocks.justify = v; })} />
           <Toggle label={tr('web.editor.numberedHeadings')} checked={tpl.headings.numbered} onChange={(v) => update((d) => { d.headings.numbered = v; })} />
 
           <h3>{tr('web.editor.logo')}</h3>
@@ -234,6 +263,7 @@ export function TemplateEditor({ initial, onClose, onDuplicate }: Props) {
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/svg+xml"
+                disabled={saving}
                 className="file-input"
                 onChange={(e) => {
                   const file = e.target.files?.[0];

@@ -4,6 +4,7 @@ import { join, sep } from 'node:path';
 import { expect, it } from 'vitest';
 import { run } from '../src/core/exec.js';
 import { syncTemplates } from '../src/core/template-sync.js';
+import { testFont } from './font-fixture.js';
 import { tempDir } from './helpers.js';
 
 it.runIf(spawnSync('git', ['--version']).status === 0)('only fast-forwards a clean, dedicated clone to a valid catalog', async () => {
@@ -58,7 +59,24 @@ it.runIf(spawnSync('git', ['--version']).status === 0)('only fast-forwards a cle
     await expect(syncTemplates(clone)).rejects.toMatchObject(badSync);
     expect(await git(clone, 'rev-parse', 'HEAD')).toBe(head);
 
-    await writeFile(join(upstream, filename), manifest(3));
+    const withFonts = JSON.stringify({
+      slug: 'official', name: 'Official', id: 'template', revision: 3, fonts: { files: ['Face.ttf', 'OFL.txt'] },
+    });
+    await writeFile(join(upstream, filename), withFonts);
+    await commit(upstream);
+    await expect(syncTemplates(clone)).rejects.toMatchObject({ key: 'errors.fontInvalid' });
+    const fonts = join(upstream, 'official', 'fonts');
+    await mkdir(fonts);
+    await writeFile(join(fonts, 'OFL.txt'), 'License');
+    await writeFile(join(fonts, 'Face.ttf'), testFont('Restricted', 0, 2));
+    await commit(upstream);
+    await expect(syncTemplates(clone)).rejects.toMatchObject({ key: 'errors.fontInvalid' });
+    expect(await git(clone, 'rev-parse', 'HEAD')).toBe(head);
+    await writeFile(join(fonts, 'Face.ttf'), testFont());
+    const fontHead = await commit(upstream);
+    expect(await syncTemplates(clone)).toEqual({ dir: clone, commit: fontHead });
+    expect(await readFile(join(clone, 'official', 'fonts', 'Face.ttf'))).toEqual(testFont());
+    await writeFile(join(upstream, filename), manifest(4));
     await commit(upstream);
     await writeFile(join(clone, 'notes'), 'local commit');
     const localHead = await commit(clone);
@@ -67,4 +85,4 @@ it.runIf(spawnSync('git', ['--version']).status === 0)('only fast-forwards a cle
   } finally {
     await rm(root, { force: true, recursive: true });
   }
-});
+}, 20_000);

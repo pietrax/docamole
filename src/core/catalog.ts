@@ -1,7 +1,10 @@
-import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { Readable } from 'node:stream';
 import JSZip from 'jszip';
 import { MdpressError } from './errors.js';
+import { readFontBundle, readLocalFontBundle } from './font-assets.js';
+import { boundedBytes } from './team-download.js';
 import { builtinTemplatesDir, userTemplatesDir } from './paths.js';
 import { ID_RE, newId, parseTemplate, type Template } from './theme.js';
 import { uniqueSlug } from './slug.js';
@@ -34,6 +37,36 @@ async function exists(path: string): Promise<boolean> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
+  }
+}
+
+/** Preflight the central directory, then enforce the limit even when its size is forged. */
+export async function readZipEntry(file: JSZip.JSZipObject, limit: number): Promise<Buffer> {
+  const mode = Number(file.unixPermissions) & 0o170000;
+  const declared = (file as JSZip.JSZipObject & { _data?: { uncompressedSize?: number } })._data?.uncompressedSize;
+  if (file.dir || file.unsafeOriginalName !== file.name || (mode && mode !== 0o100000) ||
+      (declared !== undefined && (declared < 0 || declared > limit))) throw new MdpressError('errors.zipInvalid', 'BAD_INPUT');
+  try {
+    return await boundedBytes(new Readable().wrap(file.nodeStream()), limit);
+  } catch {
+    throw new MdpressError('errors.zipInvalid', 'BAD_INPUT');
+  }
+}
+
+/** Leave unrelated assets alone, including case variants on other platforms. */
+export async function assertNoFontConflicts(dir: string, currentFiles: string[], incomingFiles: string[]): Promise<void> {
+  if (!currentFiles.length && !incomingFiles.length) return;
+  const folder = join(dir, 'fonts');
+  if (!(await lstat(dir)).isDirectory() || (await readdir(dir)).some(name => name.toLowerCase() === 'fonts' && name !== 'fonts')) {
+    throw new MdpressError('errors.fontInvalid', 'BAD_INPUT', { file: 'fonts' });
+  }
+  if (!(await exists(folder))) return;
+  if (!(await lstat(folder)).isDirectory()) throw new MdpressError('errors.fontInvalid', 'BAD_INPUT', { file: 'fonts' });
+  const targets = new Set([...currentFiles, ...incomingFiles].map(name => name.toLowerCase()));
+  for (const entry of await readdir(folder, { withFileTypes: true })) {
+    if (targets.has(entry.name.toLowerCase()) && (!entry.isFile() || !currentFiles.includes(entry.name))) {
+      throw new MdpressError('errors.fontInvalid', 'BAD_INPUT', { file: entry.name });
+    }
   }
 }
 
@@ -94,6 +127,7 @@ export class Catalog {
 
   async create(input: Record<string, unknown>): Promise<CatalogEntry> {
     const template = parseTemplate({ ...input, id: newId(), schemaVersion: 1, revision: 1 });
+    if (template.fonts.files?.length) throw new MdpressError('errors.fontInvalid', 'BAD_INPUT', { file: template.fonts.files[0] });
     await this.assertSlugFree(template.slug);
     await this.assertDirFree(join(this.opts.userDir, template.slug));
     return this.write(template);
@@ -104,6 +138,12 @@ export class Catalog {
     const template = parseTemplate({
       ...input, id: current.template.id, schemaVersion: 1, revision: current.template.revision + 1,
     });
+    // General edits cannot turn arbitrary existing files into downloadable attachments.
+    // Older clients omit the list. Only setFonts and ZIP imports can change it.
+    if (template.fonts.files && JSON.stringify(template.fonts.files) !== JSON.stringify(current.template.fonts.files ?? [])) {
+      throw new MdpressError('errors.fontInvalid', 'BAD_INPUT', { file: 'fonts' });
+    }
+    if (current.template.fonts.files) template.fonts.files = current.template.fonts.files;
     let targetDir = current.dir;
     if (template.slug !== current.template.slug) {
       await this.assertSlugFree(template.slug, template.id);
@@ -125,12 +165,8 @@ export class Catalog {
     });
     await this.assertSlugFree(template.slug);
     await this.assertDirFree(join(this.opts.userDir, template.slug));
-    const entry = await this.write(template);
-    if (source.logoPath && template.logo.file) {
-      await copyFile(source.logoPath, join(entry.dir, template.logo.file));
-      return this.entry(template, entry.dir, false);
-    }
-    return entry;
+    const { files } = await readLocalFontBundle(source.dir, source.template);
+    return this.install(template, source.logoPath ? await readFile(source.logoPath) : null, files);
   }
 
   async remove(ref: string): Promise<void> {
@@ -153,6 +189,17 @@ export class Catalog {
     return this.replace(entry, updated, data);
   }
 
+  async setFonts(ref: string, files: Map<string, Buffer>): Promise<CatalogEntry> {
+    const entry = await this.writable(ref);
+    const updated = parseTemplate({
+      ...entry.template,
+      revision: entry.template.revision + 1,
+      fonts: { ...entry.template.fonts, files: files.size ? [...files.keys()] : undefined },
+    });
+    const bundle = await readFontBundle(updated, async file => files.get(file)!);
+    return this.replace(entry, updated, undefined, bundle.files);
+  }
+
   async exportZip(ref: string): Promise<Buffer> {
     const entry = await this.resolve(ref);
     const zip = new JSZip();
@@ -160,6 +207,8 @@ export class Catalog {
     if (entry.logoPath && entry.template.logo.file) {
       zip.file(entry.template.logo.file, await readFile(entry.logoPath));
     }
+    const { files } = await readLocalFontBundle(entry.dir, entry.template);
+    for (const [file, bytes] of files) zip.file('fonts/' + file, bytes, { createFolders: false });
     return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
   }
 
@@ -176,7 +225,7 @@ export class Catalog {
 
     let raw: unknown;
     try {
-      raw = readManifestJson(await jsonFile.async('string'));
+      raw = readManifestJson((await readZipEntry(jsonFile, 64 * 1024)).toString('utf8'));
     } catch {
       throw new MdpressError('errors.zipBadJson', 'BAD_INPUT');
     }
@@ -187,11 +236,16 @@ export class Catalog {
     });
 
     const logoFile = parsed.logo.file ? zip.file(prefix + parsed.logo.file) : null;
-    const logo = logoFile ? await logoFile.async('nodebuffer') : null;
+    const logo = logoFile ? await readZipEntry(logoFile, 2 * 1024 * 1024) : null;
     if (logo && parsed.logo.file) {
       assertLogo(logo, parsed.logo.file.slice('logo.'.length) as 'png' | 'jpg' | 'svg');
     }
 
+    const { files } = await readFontBundle(parsed, async (file, limit) => {
+      const item = zip.file(prefix + 'fonts/' + file);
+      if (!item) throw new MdpressError('errors.fontInvalid', 'BAD_INPUT', { file });
+      return readZipEntry(item, limit);
+    });
     const all = await this.list();
     if (opts.update) {
       // Match the exact slug only. An imported id must never select an unrelated template.
@@ -205,11 +259,14 @@ export class Catalog {
       parsed.id = current.template.id;
       if (parsed.revision === current.template.revision) {
         if (JSON.stringify(parsed) === JSON.stringify(current.template) &&
-          (!logo || (current.logoPath && logo.equals(await readFile(current.logoPath))))) return current;
+          (!logo || (current.logoPath && logo.equals(await readFile(current.logoPath))))) {
+          const local = await readLocalFontBundle(current.dir, current.template);
+          if ([...files].every(([file, bytes]) => bytes.equals(local.files.get(file)!))) return current;
+        }
         // Two separate catalogs (or pre-revision ZIPs) may start at the same revision.
         parsed.revision++;
       }
-      return this.replace(current, parsed, logo);
+      return this.replace(current, parsed, logo, files);
     }
     // Both namespaces are accepted as references. Never mask an existing slug with an imported id.
     const id = all.some((e) => e.template.id === parsed.id || e.template.slug === parsed.id) ? newId() : parsed.id;
@@ -234,40 +291,78 @@ export class Catalog {
       logo: { ...parsed.logo, file: logoFile ? parsed.logo.file : null },
     };
 
-    const entry = await this.write(template);
-    if (logo && template.logo.file) {
-      await writeFile(join(entry.dir, template.logo.file), logo);
-      return this.entry(template, entry.dir, false);
+    return this.install(template, logo, files);
+  }
+
+  private async install(template: Template, logo: Buffer | null, fonts: Map<string, Buffer>): Promise<CatalogEntry> {
+    const dir = join(this.opts.userDir, template.slug);
+    await mkdir(this.opts.userDir, { recursive: true });
+    const stage = await mkdtemp(join(this.opts.userDir, '.docamole-install-'));
+    try {
+      if (logo && template.logo.file) await writeFile(join(stage, template.logo.file), logo);
+      if (fonts.size) await mkdir(join(stage, 'fonts'));
+      for (const [file, bytes] of fonts) await writeFile(join(stage, 'fonts', file), bytes);
+      await writeFile(join(stage, TEMPLATE_FILE), JSON.stringify(template, null, 2) + '\n');
+      await this.assertDirFree(dir);
+      await rename(stage, dir);
+    } finally {
+      await rm(stage, { recursive: true, force: true });
     }
-    return entry;
+    return this.entry(template, dir, false);
   }
 
   /** Stage and replace only Docamole assets. Keep other files and restore the old assets on I/O errors. */
-  private async replace(current: CatalogEntry, template: Template, logo: Buffer | null): Promise<CatalogEntry> {
+  private async replace(
+    current: CatalogEntry, template: Template, logo?: Buffer | null, fonts?: Map<string, Buffer>,
+  ): Promise<CatalogEntry> {
     const { dir } = current;
+    // Undefined leaves a group untouched. A null value removes a previously owned asset.
+    const changes = new Map<string, Buffer | null>();
+    if (logo !== undefined) {
+      if (current.template.logo.file) changes.set(current.template.logo.file, null);
+      if (template.logo.file && logo) changes.set(template.logo.file, logo);
+    }
+    const folder = join(dir, 'fonts');
+    if (fonts) {
+      const currentFiles = current.template.fonts.files ?? [];
+      await assertNoFontConflicts(dir, currentFiles, [...fonts.keys()]);
+      for (const file of currentFiles) changes.set(join('fonts', file), null);
+      for (const [file, bytes] of fonts) changes.set(join('fonts', file), bytes);
+    }
+    changes.set(TEMPLATE_FILE, Buffer.from(JSON.stringify(template, null, 2) + '\n'));
     const stage = await mkdtemp(join(dir, '.docamole-update-'));
-    const backup: string[] = [];
+    const backup = new Map<string, string>();
     const installed: string[] = [];
+    let createdFolder = false;
     try {
-      await writeFile(join(stage, TEMPLATE_FILE), JSON.stringify(template, null, 2) + '\n');
-      if (template.logo.file && logo) await writeFile(join(stage, template.logo.file), logo);
-      const assets = new Set([template.logo.file, current.template.logo.file, TEMPLATE_FILE]);
-      for (const file of assets) {
-        if (!file) continue;
+      const staged = new Map<string, string>();
+      for (const [file, bytes] of changes) {
+        if (!bytes) continue;
+        const path = join(stage, 'new-' + staged.size);
+        await writeFile(path, bytes);
+        staged.set(file, path);
+      }
+      if (fonts?.size && !(await exists(folder))) {
+        await mkdir(folder);
+        createdFolder = true;
+      }
+      for (const file of changes.keys()) {
         const path = join(dir, file);
-        if (await exists(path)) {
-          if (!(await lstat(path)).isFile()) throw new MdpressError('errors.zipInvalid', 'BAD_INPUT');
-          await rename(path, join(stage, 'old-' + file));
-          backup.push(file);
-        }
-        if (file === TEMPLATE_FILE || file === template.logo.file) {
-          await rename(join(stage, file), path);
-          installed.push(file);
-        }
+        if (!(await exists(path))) continue;
+        if (!(await lstat(path)).isFile()) throw new MdpressError('errors.zipInvalid', 'BAD_INPUT');
+        const old = join(stage, 'old-' + backup.size);
+        await rename(path, old);
+        backup.set(path, old);
+      }
+      for (const [file, stagedPath] of staged) {
+        const path = join(dir, file);
+        await rename(stagedPath, path);
+        installed.push(path);
       }
     } catch (err) {
-      for (const file of installed) await rm(join(dir, file), { force: true });
-      for (const file of backup) await rename(join(stage, 'old-' + file), join(dir, file));
+      for (const path of installed) await rm(path, { force: true });
+      for (const [path, old] of backup) await rename(old, path);
+      if (createdFolder) await rmdir(folder);
       await rm(stage, { recursive: true, force: true });
       throw err;
     }

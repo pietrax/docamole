@@ -1,8 +1,8 @@
 # Docamole Desktop
 
-Docamole Desktop 3.0.0-alpha.3 is a [development preview](#build-and-test-from-source) for macOS (Apple silicon and Intel) and Windows (x64).
+Docamole Desktop 3.0.0-alpha.4 is a [development preview](#build-and-test-from-source) for macOS (Apple silicon and Intel) and Windows (x64).
 
-Extract the ZIP. On Mac, move `Docamole.app` to Applications and open it. On Windows, keep the folder together and open `Docamole.exe`. The app includes everything needed for local PDF and Word export, including Pandoc and Typst. A custom typeface may look different if it is missing on your computer.
+Extract the ZIP. On Mac, move `Docamole.app` to Applications and open it. On Windows, keep the folder together and open `Docamole.exe`. The app includes everything needed for local PDF and Word export, including Pandoc and Typst. A template can include its own fonts for preview, PDF and editable Word documents. No system font installation is required for those families.
 
 ## Convert a report
 
@@ -16,7 +16,7 @@ Desktop always uses [offline rendering](offline.md). Files and pasted text suppo
 
 ## Share a template privately
 
-Use a folder shared through OneDrive, Dropbox or iCloud Drive. The sync service manages access. Docamole reads a local ZIP of up to 3 MiB containing the layout and optional logo.
+Use a folder shared through OneDrive, Dropbox or iCloud Drive. The sync service manages access. Docamole reads a local ZIP of up to 3 MiB containing the layout, optional logo and any [bundled fonts and licenses](templates.md#bundle-fonts-with-a-template).
 
 1. In **Templates**, create **Weekly Report**, save the design and choose **Export**. Put `weekly-report.zip` in the shared folder and give teammates read access.
 2. Each teammate makes the ZIP available locally, selects it with **Team → Choose ZIP…**, reviews its name and revision, then chooses **Add to Templates**. The installed copy works offline.

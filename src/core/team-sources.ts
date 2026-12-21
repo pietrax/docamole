@@ -2,10 +2,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
-import { Readable } from 'node:stream';
 import JSZip from 'jszip';
 import { z } from 'zod';
-import { assertLogo, Catalog, type CatalogEntry, readManifestJson, TEMPLATE_FILE } from './catalog.js';
+import {
+  assertLogo, assertNoFontConflicts, Catalog, type CatalogEntry, readManifestJson, readZipEntry, TEMPLATE_FILE,
+} from './catalog.js';
+import { readFontBundle, readLocalFontBundle } from './font-assets.js';
 import { docamoleHome } from './paths.js';
 import { boundedBytes, downloadTemplate, MAX_ARCHIVE, teamURL } from './team-download.js';
 import { ID_RE, parseTemplate, SLUG_RE, type Template } from './theme.js';
@@ -47,7 +49,7 @@ const sourcesSchema = z.array(z.union([
   details.extend({ filePath: z.string().refine(validZipPath) }).strict(),
 ]));
 type Subscription = z.infer<typeof sourcesSchema>[number];
-type Downloaded = { source: Subscription; logoFile: string | null };
+type Downloaded = { source: Subscription; logoFile: string | null; fontFiles: string[] };
 type Preview = Downloaded & { archive: Buffer; info: TeamPreview; expires: number };
 
 function sameLocation(a: Location, b: Location): boolean {
@@ -81,38 +83,49 @@ async function readPickedFile(path: string): Promise<Buffer> {
 }
 
 // ZIP timestamps and compression can change across exports of the same revision.
-function fingerprint(template: Template, logo?: Buffer): string {
-  const hash = createHash('sha256').update(JSON.stringify(template));
+function fingerprint(template: Template, logo: Buffer | undefined, fonts: Map<string, Buffer>): string {
+  // Keep the original digest for subscriptions predating the justify flag.
+  const hash = createHash('sha256').update(JSON.stringify({
+    ...template,
+    blocks: { ...template.blocks, justify: template.blocks.justify || undefined },
+  }));
   if (logo) hash.update(logo);
+  // Fixed-length digests preserve file boundaries, including adjacent license texts.
+  for (const name of template.fonts.files ?? []) hash.update(createHash('sha256').update(fonts.get(name)!).digest());
   return hash.digest('hex');
 }
 
 async function localFingerprint(entry: CatalogEntry): Promise<string> {
   const logo = entry.logoPath ? await readFile(entry.logoPath) : undefined;
-  return fingerprint(entry.template, logo);
+  const { files } = await readLocalFontBundle(entry.dir, entry.template);
+  return fingerprint(entry.template, logo, files);
 }
 
-// Validate the exact two files Catalog.importZip will read. Stream each one
-// with an independent expansion limit rather than trusting ZIP size headers.
+// Validate exactly the declared assets before requesting approval.
 async function describe(data: Buffer, location: Location): Promise<Downloaded> {
   try {
     if (data.length > MAX_ARCHIVE) throw new Error();
     const zip = await JSZip.loadAsync(data);
     async function read(name: string, limit: number) {
       const file = zip.file(name);
-      if (!file || file.unsafeOriginalName !== name) throw new Error();
-      const stream = new Readable().wrap(file.nodeStream());
-      return boundedBytes(stream, limit);
+      if (!file) throw new Error();
+      return readZipEntry(file, limit);
     }
     const manifest = await read(TEMPLATE_FILE, 64 * 1024);
     const template = parseTemplate(readManifestJson(manifest.toString('utf8')));
     const { id, slug, name, revision, logo } = template;
-    if (Object.keys(zip.files).length !== (logo.file ? 2 : 1) || isWindowsDeviceName(slug)) throw new Error();
+    const fontFiles = template.fonts.files ?? [];
+    const expected = new Set([TEMPLATE_FILE, ...fontFiles.map((file) => 'fonts/' + file)]);
+    if (logo.file) expected.add(logo.file);
+    if (fontFiles.length && zip.files['fonts/']?.dir) expected.add('fonts/');
+    if (Object.keys(zip.files).some((path) => !expected.has(path)) || isWindowsDeviceName(slug)) throw new Error();
     const image = logo.file ? await read(logo.file, 2 * 1024 * 1024) : undefined;
     if (image && logo.file) assertLogo(image, logo.file.slice(5) as 'svg' | 'jpg' | 'png');
-    return { source: { ...location, id, slug, name, revision, digest: fingerprint(template, image) }, logoFile: logo.file };
+    const { files } = await readFontBundle(template, (file, limit) => read('fonts/' + file, limit));
+    const digest = fingerprint(template, image, files);
+    return { source: { ...location, id, slug, name, revision, digest }, logoFile: logo.file, fontFiles };
   } catch {
-    throw new Error('Invalid template ZIP. Use a Docamole export with its original template.json and logo.');
+    throw new Error('Invalid template ZIP. Use a Docamole export with its original template.json, logo and font files.');
   }
 }
 
@@ -161,7 +174,7 @@ export class TeamSources {
     return (await this.subscriptions()).map(summary);
   }
 
-  private async check({ source, logoFile }: Downloaded, subscriptions: Subscription[]) {
+  private async check({ source, logoFile, fontFiles }: Downloaded, subscriptions: Subscription[]) {
     const { id, slug, revision, digest } = source;
     const matches = (entry: { id: string; slug: string }) =>
       entry.id === id || entry.slug === slug || entry.id === slug || entry.slug === id;
@@ -191,7 +204,13 @@ export class TeamSources {
       if (entries.length !== 1 || local.builtin || local.template.id !== id || local.template.slug !== slug) {
         throw new Error(conflict);
       }
-      const localDigest = await localFingerprint(local);
+      let localDigest: string;
+      try {
+        localDigest = await localFingerprint(local);
+        await assertNoFontConflicts(local.dir, local.template.fonts.files ?? [], fontFiles);
+      } catch {
+        throw new Error(changed);
+      }
       if (localDigest !== digest && localDigest !== prior?.digest) throw new Error(changed);
       if (logoFile && logoFile !== local.template.logo.file) {
         // The new logo must not overwrite an unrelated file in this folder.

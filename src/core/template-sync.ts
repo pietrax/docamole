@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { assertLogo, Catalog, readManifestJson } from './catalog.js';
 import { MdpressError } from './errors.js';
 import { run } from './exec.js';
+import { readFontBundle } from './font-assets.js';
 import { builtinTemplatesDir } from './paths.js';
 import { parseTemplate } from './theme.js';
 import { isWindowsDeviceName } from './windows.js';
@@ -37,8 +38,8 @@ export async function syncTemplates(dir: string): Promise<{ dir: string; commit:
 
     // Check staged upstream data before accepting a new release. Reject links and
     // submodules even if their names look like templates or images.
-    const tree = (await git('ls-tree', '-r', '-z', commit)).toString().split('\0').filter(Boolean);
-    const files = new Set<string>();
+    const tree = (await git('ls-tree', '-r', '-l', '-z', commit)).toString().split('\0').filter(Boolean);
+    const files = new Map<string, number>();
     const spelling = new Map<string, string>();
     for (const record of tree) {
       if (!/^100(644|755) blob /.test(record)) throw fail();
@@ -53,7 +54,14 @@ export async function syncTemplates(dir: string): Promise<{ dir: string; commit:
         if (spelling.has(key) && spelling.get(key) !== prefix) throw fail();
         spelling.set(key, prefix);
       }
-      files.add(path);
+      const size = Number(record.slice(0, record.indexOf('\t')).split(/\s+/)[3]);
+      if (!Number.isSafeInteger(size) || size < 0) throw fail();
+      files.set(path, size);
+    }
+    async function blob(path: string, limit: number) {
+      const size = files.get(path);
+      if (size === undefined || size > limit) throw fail();
+      return git('cat-file', 'blob', commit + ':' + path);
     }
     const names = new Set<string>();
     const builtins = await new Catalog({ builtinDir: builtinTemplatesDir, userDir: dir }).list();
@@ -64,17 +72,17 @@ export async function syncTemplates(dir: string): Promise<{ dir: string; commit:
       }
     }
     let count = 0;
-    for (const path of files) {
+    for (const path of files.keys()) {
       if (!/^[^.\/][^/]*\/template\.json$/.test(path)) continue;
-      const template = parseTemplate(readManifestJson(await line('cat-file', 'blob', commit + ':' + path)));
+      const template = parseTemplate(readManifestJson((await blob(path, 64 * 1024)).toString('utf8')));
       if (isWindowsDeviceName(template.slug) || names.has(template.slug) || names.has(template.id)) throw fail();
       names.add(template.slug);
       names.add(template.id);
       if (template.logo.file) {
         const image = path.split('/')[0] + '/' + template.logo.file;
-        if (!files.has(image)) throw fail();
-        assertLogo(await git('cat-file', 'blob', commit + ':' + image), template.logo.file.slice(5) as 'png' | 'jpg' | 'svg');
+        assertLogo(await blob(image, 2 * 1024 * 1024), template.logo.file.slice(5) as 'png' | 'jpg' | 'svg');
       }
+      await readFontBundle(template, (file, limit) => blob(path.split('/')[0] + '/fonts/' + file, limit));
       count++;
     }
     if (!count) throw fail();

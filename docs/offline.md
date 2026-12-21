@@ -1,6 +1,6 @@
 # Offline rendering
 
-Use `--offline` to render a document without fetching remote images. Install Docamole, Pandoc, Typst and the required fonts locally first.
+Use `--offline` to render a document without fetching remote images. The CLI requires local copies of Pandoc and Typst. Desktop includes both tools. [Bundled fonts](templates.md#bundle-fonts-with-a-template) work offline without installation.
 
 ```sh
 docamole render report.md --offline -t report -f pdf,docx
@@ -34,6 +34,7 @@ Start the web interface with `docamole serve --offline` to enforce the policy fo
 | --- | --- |
 | Local images from a Markdown file | Existing PNG or JPEG under the document directory, including subdirectories. Use relative paths. |
 | Web uploads and pasted text | Document images are rejected because the browser supplies no directory of associated files. The template logo remains available. |
+| Template fonts | The template can supply static TrueType files. Docamole only reads the declared files and leaves system fonts unchanged. |
 | Template logos | Local PNG, JPEG or self-contained SVG from the selected template. |
 | Links and fenced code examples | Preserved. Opening a link later can contact another service. |
 | Remote images, data URIs, absolute paths, parent directory references, symbolic links or unsupported image formats | Rejected, including references in captions, footnotes and display metadata. |

@@ -24,7 +24,18 @@ describe('parseTemplate', () => {
     expect(t.schemaVersion).toBe(1);
     expect(t.page.size).toBe('A4');
     expect(t.fonts.size).toBe(11);
+    expect(t.fonts.files).toBeUndefined();
+    expect(t.blocks.justify).toBe(false);
     expect(t.logo.file).toBeNull();
+  });
+  it('only accepts a bounded list of portable font and license file names', () => {
+    const parse = (files: string[]) => parseTemplate({ ...base, fonts: { files } });
+    expect(parse(['Example Sans.ttf', 'OFL.txt']).fonts.files).toEqual(['Example Sans.ttf', 'OFL.txt']);
+    for (const file of ['../foo.ttf', 'x/y.ttf', 'x\\y.ttf', 'A:font.ttf', 'CON.ttf', 'NUL .txt', 'bad.woff2', 'a'.repeat(87) + '.ttf']) {
+      expect(() => parse([file])).toThrow();
+    }
+    expect(() => parse(['Face.ttf', 'face.TTF'])).toThrow();
+    expect(() => parse(Array.from({ length: 25 }, (_, i) => i + '.ttf'))).toThrow();
   });
   it('merges partial nested fields', () => {
     const t = parseTemplate({ ...base, colors: { accent: '#ff0000' } });

@@ -9,6 +9,7 @@ import { MdpressError } from './errors.js';
 import { t, type Language, type Params } from '../i18n/index.js';
 import { CommandError, run } from './exec.js';
 import { listFonts } from './fonts.js';
+import { readFontAssets, type FontAsset } from './font-assets.js';
 import { readFrontmatter, type DocMeta } from './frontmatter.js';
 import { resolveOptions, type EffectiveOptions, type Format, type RenderOverrides } from './options.js';
 import { assetsDir } from './paths.js';
@@ -25,6 +26,8 @@ export interface RenderRequest {
   /** Title used for {title} and the cover when the front-matter has none. */
   fallbackTitle: string;
   template: Template;
+  /** Validated faces from the resolved catalog entry, never from Markdown. */
+  fontAssets?: readonly FontAsset[];
   logoPath: string | null;
   kind: RenderKind;
   offline?: boolean;
@@ -125,6 +128,16 @@ function imageEnv(work: string) {
 }
 
 async function renderTypst(req: RenderRequest, meta: DocMeta, eff: EffectiveOptions, work: string, kind: 'pdf' | 'png') {
+  const faces = req.fontAssets ?? [];
+  const families = [...new Set(faces.map((face) => face.family))];
+  if (faces.length) {
+    // Typst scans the whole directory. Expose only validated faces, never the source folder.
+    await mkdir(join(work, 'fonts'));
+    for (const [index, face] of faces.entries()) {
+      await writeFile(join(work, 'fonts', `face-${index}.ttf`), face.data, { flag: 'wx' });
+    }
+  }
+  const system = await typstFonts();
   const template = buildTypstTemplate({
     template: req.template,
     logoPath: req.logoPath ? basename(req.logoPath) : null,
@@ -132,7 +145,7 @@ async function renderTypst(req: RenderRequest, meta: DocMeta, eff: EffectiveOpti
     cover: eff.cover,
     toc: eff.toc,
     fallbackTitle: req.fallbackTitle,
-    fonts: await typstFonts(),
+    fonts: families.length ? [...families, ...(system ?? [])] : system,
   });
   await writeFile(join(work, 'template.typ'), template);
   const pandoc = await run(
@@ -143,6 +156,7 @@ async function renderTypst(req: RenderRequest, meta: DocMeta, eff: EffectiveOpti
   );
   const out = kind === 'pdf' ? 'doc.pdf' : 'page.png';
   const args = ['compile', '--root', '.', 'doc.typ', out];
+  if (faces.length) args.push('--font-path', 'fonts');
   if (kind === 'png') args.push('--pages', '1', '--format', 'png', '--ppi', '48');
   const typst = await run('typst', args, { cwd: work });
   return { data: await readFile(join(work, out)), warnings: collectWarnings(pandoc.stderr, typst.stderr) };
@@ -202,11 +216,18 @@ async function renderDocx(req: RenderRequest, meta: DocMeta, eff: EffectiveOptio
   });
   // The cover logo would end up in the document properties title: rewrite it as plain text.
   const plainTitle = eff.cover && template.cover.showLogo && req.logoPath ? (meta.title ?? req.fallbackTitle) : undefined;
-  const data = await finalizeDocx(await readFile(join(work, 'out.docx')), { updateFields: eff.toc, title: plainTitle });
+  const data = await finalizeDocx(await readFile(join(work, 'out.docx')), {
+    updateFields: eff.toc, title: plainTitle, justify: template.blocks.justify,
+  }, req.fontAssets);
   return { data, warnings: collectWarnings(pandoc.stderr) };
 }
 
 export async function render(req: RenderRequest): Promise<RenderResult> {
+  for (const file of req.template.fonts.files ?? []) {
+    if (/\.ttf$/i.test(file) && !req.fontAssets?.some((face) => face.file === file)) {
+      throw new MdpressError('errors.fontInvalid', 'BAD_INPUT', { file });
+    }
+  }
   if (req.offline && req.mermaid) throw new MdpressError('errors.offlineMermaid', 'BAD_INPUT');
   await assertDeps();
   const meta = readFrontmatter(req.markdown);
@@ -291,6 +312,7 @@ export async function renderFile(file: string, opts: RenderFileOptions): Promise
   }
   const catalog = opts.catalog ?? Catalog.default();
   const entry = await catalog.resolve(opts.templateRef ?? (await defaultTemplateRef()));
+  const fontAssets = await readFontAssets(entry.dir, entry.template);
   const paths = outputPaths(input, opts.output);
   const result: RenderFileResult = { outputs: [], warnings: [], workDirs: [] };
   for (const kind of opts.formats) {
@@ -299,6 +321,7 @@ export async function renderFile(file: string, opts: RenderFileOptions): Promise
       baseDir: dirname(input),
       fallbackTitle: basename(input, extname(input)),
       template: entry.template,
+      fontAssets,
       logoPath: entry.logoPath,
       kind,
       overrides: opts.overrides,

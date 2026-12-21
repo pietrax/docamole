@@ -239,6 +239,14 @@ export function buildTypstTemplate(ctx: TypstContext): string {
     '#show table.cell.where(align: auto): set align(start)',
     ctx.cover ? coverPage(ctx) : titleBlock(ctx),
     ctx.toc ? '#outline(depth: 3)\n#pagebreak(weak: true)' : '',
+    // Keep titles, navigation, tables, code and running bands independent of body alignment.
+    ...(t.blocks.justify ? [
+      '#set par(justify: true)',
+      '#show heading: set par(justify: false)',
+      '#show table.cell: set par(justify: false)',
+      '#show raw.where(block: true): set par(justify: false)',
+      '#show figure.caption: set par(justify: false)',
+    ] : []),
     '$body$',
   ];
   return lines.filter((line) => line !== '').join('\n') + '\n';

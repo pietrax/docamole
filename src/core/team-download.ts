@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import { get } from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 
-// Exported templates contain a manifest and at most one 2 MiB logo.
+// The compressed archive limit includes the manifest, logo, fonts and licenses.
 export const MAX_ARCHIVE = 3 * 1024 * 1024;
 
 export function teamURL(value: string, redirect = false): URL {

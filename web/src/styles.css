@@ -131,6 +131,9 @@ main { max-width: 1600px; margin: 0 auto; padding: min(24px, var(--gutter)) var(
 .card-body .actions > * { font-size: 13px; padding: 6px 9px; }
 .editor-bar h2 { margin: 0; flex: 1 1 150px; font-size: 18px; }
 fieldset.form { margin: 0; min-width: 0; }
+.bundled-fonts { margin-bottom: 10px; }
+.bundled-fonts summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.bundled-fonts .badge { margin: 2px 0 2px 6px; }
 .band, .logo-box { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .band .field { flex-basis: 100%; }
 .band p { margin: 0; }

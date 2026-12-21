@@ -94,6 +94,26 @@ function warningsFrom(res: Response): string[] {
   }
 }
 
+async function encodeFonts(files: File[]) {
+  // Enforce the upload limits before reading any files into the renderer.
+  if (
+    files.length > 24 ||
+    files.reduce((total, file) => total + file.size, 0) > 3 * 1024 * 1024 ||
+    files.some((file) => file.size > (/\.txt$/i.test(file.name) ? 64 * 1024 : 2 * 1024 * 1024))
+  ) throw new ApiError(t('web.editor.fontLimit', {}, currentLanguage), 413);
+  if (files.length && !files.some((file) => /\.ttf$/i.test(file.name))) {
+    throw new ApiError(t('web.editor.fontRequired', {}, currentLanguage), 400);
+  }
+  return Promise.all(files.map(async (file) => {
+    if (!/\.(ttf|txt)$/i.test(file.name)) throw new ApiError(t('errors.fontInvalid', { file: file.name }, currentLanguage), 400);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = '';
+    // Keep each spread below the browser's function argument limit.
+    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return { file: file.name, data: btoa(binary) };
+  }));
+}
+
 export const api = {
   preferences: () => json<{ defaultTemplate: string; offlineRequired: boolean }>('/api/preferences'),
   setDefault: (ref: string) => json<{ defaultTemplate: string }>('/api/default-template', {
@@ -111,6 +131,9 @@ export const api = {
   },
   uploadLogo: (ref: string, file: File) =>
     json<TemplateSummary>(`/api/templates/${ref}/logo`, { method: 'PUT', body: file, headers: { 'content-type': file.type } }),
+  templateFonts: (ref: string) => json<string[]>(`/api/templates/${ref}/fonts`),
+  setTemplateFonts: async (ref: string, files: File[]) =>
+    json<TemplateSummary>(`/api/templates/${ref}/fonts`, { method: 'PUT', body: JSON.stringify({ files: await encodeFonts(files) }) }),
   importTemplate: (file: File, update = false) =>
     json<TemplateSummary>(`/api/templates/import?update=${update}`, { method: 'POST', body: file, headers: { 'content-type': 'application/zip' } }),
   exportUrl: (ref: string) => `/api/templates/${ref}/export`,

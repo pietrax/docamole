@@ -32,6 +32,16 @@ describe('textContent', () => {
 });
 
 describe('buildTypstTemplate', () => {
+  it('applies optional justification after the cover and outline, excluding tables and headings', () => {
+    const out = buildTypstTemplate(ctx({ cover: true, toc: true, template: tpl({ blocks: { justify: true } }) }));
+    expect(out.indexOf('#set par(justify: true)')).toBeGreaterThan(out.indexOf('#outline('));
+    expect(out.indexOf('$body$')).toBeGreaterThan(out.indexOf('#set par(justify: true)'));
+    for (const selector of ['heading', 'table.cell', 'raw.where(block: true)', 'figure.caption']) {
+      expect(out).toContain(`#show ${selector}: set par(justify: false)`);
+    }
+    expect(buildTypstTemplate(ctx())).not.toContain('justify: true');
+  });
+
   it('lets tables break across pages and left-aligns cells without explicit alignment', () => {
     const out = buildTypstTemplate(ctx());
     expect(out).toContain('#show figure.where(kind: table): set block(breakable: true)');
@@ -179,7 +189,7 @@ describe.runIf(hasTools)('real compilation with pandoc and typst', () => {
           skipFirstPage: true,
         },
         footer: { rule: true },
-        blocks: { tableStriped: true, quoteBar: false },
+        blocks: { tableStriped: true, quoteBar: false, justify: true },
       },
       { cover: true, toc: true },
     ],

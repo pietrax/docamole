@@ -158,7 +158,7 @@ In Desktop, open **Templates**. For the local web editor, run `docamole serve --
 2. Choose fonts and colors, add a PNG, JPEG or self-contained SVG logo, and configure the cover, running header and footer. Use `{client}` or `{protocol}` for the custom fields in the brief above.
 3. Click **Save**. Choose **Use template** in Desktop to return to your files, or **Set as default** to reuse the template for future conversions.
 
-Install the same fonts on each computer to reduce differences in pagination. **Word edits stay in the exported document.** Apply them to the Markdown source if you want them in the next PDF or Word export.
+From Desktop 3.0.0-alpha.4, [include static TrueType fonts and their licenses in the template](docs/templates.md#bundle-fonts-with-a-template) to share the same typefaces without installing them. Choose **Justify body text** for justified paragraphs in PDF and Word. **Word edits stay in the exported document.** Apply them to the Markdown source if you want them in the next PDF or Word export.
 
 ## Keep the team on the same revision
 

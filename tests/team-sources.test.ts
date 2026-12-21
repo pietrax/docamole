@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import JSZip from 'jszip';
@@ -5,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Catalog } from '../src/core/catalog.js';
 import { builtinTemplatesDir } from '../src/core/paths.js';
 import { TeamSources } from '../src/core/team-sources.js';
+import { testFont } from './font-fixture.js';
 import { makePng, SVG_LOGO, svgLinking, tempDir } from './helpers.js';
 
 const link = 'https://example.com/reports.zip';
@@ -50,7 +52,87 @@ async function archive(template: object, logo?: Buffer) {
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
+function fontArchive(revision: number, font = testFont(), license = 'License') {
+  const zip = new JSZip();
+  zip.file('template.json', JSON.stringify({
+    slug: 'report-a', id: 'report01', name: 'Report A', revision,
+    fonts: { body: 'Test Sans', heading: 'Other Sans', files: ['face.ttf', 'OFL.txt'] },
+  }));
+  zip.file('fonts/face.ttf', font);
+  zip.file('fonts/OFL.txt', license);
+  return zip;
+}
+
 describe('Team template subscriptions', () => {
+  it('keeps subscriptions created before font bundles and justification compatible', async () => {
+    const { template } = await publisher.setLogo('weekly', SVG_LOGO, 'svg');
+    files.set(link, await publisher.exportZip('weekly'));
+    const saved = await subscribe();
+    const original = JSON.parse(JSON.stringify(template));
+    delete original.fonts.files;
+    delete original.blocks.justify;
+    const digest = createHash('sha256').update(JSON.stringify(original)).update(SVG_LOGO).digest('hex');
+    await writeFile(state, JSON.stringify([{ ...saved, digest }]));
+    expect(await team.refresh(saved.id)).toMatchObject({ action: 'current' });
+  });
+
+  it('checks font files and licenses on install, re-export, refresh and approval', async () => {
+    files.set(link, await fontArchive(1).generateAsync({ type: 'nodebuffer' }));
+    const saved = await subscribe();
+    const dir = join((await catalog.resolve(saved.id)).dir, 'fonts');
+    expect(await readFile(join(dir, 'face.ttf'))).toEqual(testFont());
+    expect(await readFile(join(dir, 'OFL.txt'), 'utf8')).toBe('License');
+    files.set(link, await catalog.exportZip(saved.id));
+    expect(await team.refresh(saved.id)).toMatchObject({ action: 'current' });
+    for (const changed of [fontArchive(1, testFont('Other Sans')), fontArchive(1, testFont(), 'New license')]) {
+      files.set(link, await changed.generateAsync({ type: 'nodebuffer' }));
+      await expect(team.refresh(saved.id)).rejects.toThrow(/without a new revision/);
+    }
+    files.set(link, await fontArchive(2, testFont('Other Sans')).generateAsync({ type: 'nodebuffer' }));
+    const preview = await team.refresh(saved.id);
+    await writeFile(join(dir, 'OFL.txt'), 'Personal notes');
+    await expect(team.apply(preview.token)).rejects.toThrow(/local template has changed/);
+    expect(await readFile(join(dir, 'OFL.txt'), 'utf8')).toBe('Personal notes');
+    await writeFile(join(dir, 'OFL.txt'), 'License');
+    expect(await subscribe()).toMatchObject({ revision: 2 });
+    expect(await readFile(join(dir, 'face.ttf'))).toEqual(testFont('Other Sans'));
+  });
+
+  it('never overwrites an unrelated file when a subscription starts shipping fonts', async () => {
+    files.set(link, await archive({ revision: 1 }));
+    const saved = await subscribe();
+    files.set(link, await fontArchive(2).generateAsync({ type: 'nodebuffer' }));
+    const preview = await team.refresh(saved.id);
+    const dir = join((await catalog.resolve(saved.id)).dir, 'fonts');
+    await mkdir(dir);
+    await writeFile(join(dir, 'FACE.ttf'), 'Keep me');
+    await expect(team.apply(preview.token)).rejects.toThrow(/local template has changed/);
+    expect(await readFile(join(dir, 'FACE.ttf'), 'utf8')).toBe('Keep me');
+    expect(await team.list()).toEqual([saved]);
+    await rm(join(dir, 'FACE.ttf'));
+    await writeFile(join(dir, 'notes.txt'), 'Keep me');
+    expect(await subscribe()).toMatchObject({ revision: 2 });
+    expect(await readFile(join(dir, 'face.ttf'))).toEqual(testFont());
+    files.set(link, await archive({ revision: 3 }));
+    expect(await subscribe()).toMatchObject({ revision: 3 });
+    await expect(readFile(join(dir, 'face.ttf'))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(join(dir, 'notes.txt'), 'utf8')).toBe('Keep me');
+  });
+
+  it('rejects undeclared, missing, aliased, malformed or oversized font assets before approval', async () => {
+    for (const zip of [
+      fontArchive(1).file('fonts/extra.ttf', testFont()),
+      fontArchive(1).remove('fonts/OFL.txt'),
+      fontArchive(1).remove('fonts/face.ttf').file('tmp/../fonts/face.ttf', testFont(), { createFolders: false }),
+      fontArchive(1, Buffer.from('not a font')),
+      fontArchive(1, testFont(), 'x'.repeat(64 * 1024 + 1)),
+    ]) {
+      files.set(link, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
+      await expect(team.inspect(link)).rejects.toThrow(/Invalid template ZIP/);
+    }
+    expect(await team.list()).toEqual([]);
+  });
+
   it('only installs the inspected bytes once and keeps two independent sources offline', async () => {
     const preview = await team.inspect(link);
     expect(preview).toMatchObject({ name: 'Weekly', slug: 'weekly', action: 'install', revision: 1, currentRevision: null });

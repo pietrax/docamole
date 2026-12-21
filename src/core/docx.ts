@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
 import { imageSize } from 'image-size';
 import type { Language } from '../i18n/index.js';
+import type { FontAsset } from './font-assets.js';
 import type { DocMeta } from './frontmatter.js';
 import { PAGE_SIZES_MM, SCALE, lighten, type Band, type Slot, type Template } from './theme.js';
 import { parseBandText } from './variables.js';
@@ -408,14 +410,100 @@ function scrubImagePaths(xml: string): string {
   });
 }
 
-export async function finalizeDocx(docx: Buffer, opts: { updateFields: boolean; title?: string }): Promise<Buffer> {
+/** Table cells can inherit BodyText too. Only align prose outside tables, preserving explicit alignments. */
+function justifyBody(xml: string): string {
+  let depth = 0;
+  return xml.replace(/<\/?w:tbl\b[^>]*>|<w:pPr\b[^>]*?(?:\/>|>[\s\S]*?<\/w:pPr>)/g, (tag) => {
+    if (tag.startsWith('<w:tbl')) depth++;
+    if (tag.startsWith('</w:tbl')) depth--;
+    if (depth || !/<w:pStyle\b[^>]*\bw:val="(?:FirstParagraph|BodyText)"/.test(tag) || /<w:(?:jc|numPr)\b/.test(tag)) return tag;
+    // CT_PPr requires alignment before these properties.
+    return tag.replace(/<w:(?:textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)\b|<\/w:pPr>/,
+      (next) => `<w:jc w:val="both"/>${next}`);
+  });
+}
+
+/** ISO 29500-1 §17.8.1. Embed the complete face so new text can be typed in Word. */
+function wordFont(data: Buffer, guid: string): Buffer {
+  const mask = Buffer.from(guid.replaceAll('-', ''), 'hex').reverse();
+  const copy = Buffer.from(data);
+  for (let i = 0; i < 32; i++) copy[i] ^= mask[i % 16];
+  return copy;
+}
+
+const EMBED_TAG = { regular: 'embedRegular', bold: 'embedBold', italic: 'embedItalic', boldItalic: 'embedBoldItalic' } as const;
+
+/** Pandoc builds its own font table. Attach fonts only after it has written the document. */
+async function embedFonts(zip: JSZip, assets: readonly FontAsset[]): Promise<void> {
+  const emptyRels = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  const tablePath = 'word/fontTable.xml';
+  const relsPath = 'word/_rels/fontTable.xml.rels';
+  let table = await zip.file(tablePath)?.async('string') ?? `<w:fonts ${PART_NS}></w:fonts>`;
+  if (!table.includes('xmlns:r=')) table = table.replace('<w:fonts', `<w:fonts xmlns:r="${REL_TYPE}"`);
+  let rels = await zip.file(relsPath)?.async('string') ?? emptyRels;
+  const byFamily = new Map<string, Partial<Record<FontAsset['style'], string>>>();
+  for (const [index, asset] of assets.entries()) {
+    const id = `rIdDocamoleFont${index + 1}`;
+    const target = `fonts/docamole${index + 1}.odttf`;
+    const guid = randomUUID().toUpperCase();
+    zip.file(`word/${target}`, wordFont(asset.data, guid));
+    if (!rels.includes(`Id="${id}"`)) {
+      rels = rels.replace('</Relationships>', () =>
+        `<Relationship Id="${id}" Type="${REL_TYPE}/font" Target="${target}"/></Relationships>`);
+    }
+    const faces = byFamily.get(asset.family) ?? {};
+    faces[asset.style] = `<w:${EMBED_TAG[asset.style]} r:id="${id}" w:fontKey="{${guid}}" w:subsetted="false"/>`;
+    byFamily.set(asset.family, faces);
+  }
+  for (const [family, faces] of byFamily) {
+    const name = xmlEscape(family);
+    // CT_Font has a fixed order independent of the order of files in the template.
+    const refs = [faces.regular, faces.bold, faces.italic, faces.boldItalic].join('');
+    let found = false;
+    table = table.replace(/<w:font\b[^>]*?(?:\/>|>[\s\S]*?<\/w:font>)/g, (entry) => {
+      if (!entry.includes(`w:name="${name}"`)) return entry;
+      found = true;
+      return entry.replace(/<w:embed\w+\b[^>]*\/>/g, '')
+        .replace(/\/>$/, '></w:font>').replace('</w:font>', () => `${refs}</w:font>`);
+    });
+    if (!found) table = table.replace('</w:fonts>', () => `<w:font w:name="${name}">${refs}</w:font></w:fonts>`);
+  }
+  zip.file(tablePath, table);
+  zip.file(relsPath, rels);
+
+  const docRels = await zip.file('word/_rels/document.xml.rels')!.async('string');
+  if (!docRels.includes(`Type="${REL_TYPE}/fontTable"`)) {
+    zip.file('word/_rels/document.xml.rels', docRels.replace('</Relationships>', () =>
+      `<Relationship Id="rIdDocamoleFonts" Type="${REL_TYPE}/fontTable" Target="fontTable.xml"/></Relationships>`));
+  }
+  let types = await zip.file('[Content_Types].xml')!.async('string');
+  if (!types.includes('PartName="/word/fontTable.xml"')) {
+    types = types.replace('</Types>', '<Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/></Types>');
+  }
+  if (!/Extension="odttf"/i.test(types)) {
+    types = types.replace('</Types>', '<Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/></Types>');
+  }
+  zip.file('[Content_Types].xml', types);
+}
+
+function enableFontEmbedding(xml: string): string {
+  // Keep the CT_Settings element order and request complete fonts on subsequent saves.
+  return xml.replace(/<w:(?:embedTrueTypeFonts|saveSubsetFonts)\b[^>]*\/>/g, '')
+    .replace(/<w:settings\b[^>]*>(?:\s*<w:(?:writeProtection|view|zoom|removePersonalInformation|removeDateAndTime|doNotDisplayPageBoundaries|displayBackgroundShape|printPostScriptOverText|printFractionalCharacterWidth|printFormsData)\b[^>]*\/>)*/,
+      (prefix) => `${prefix}<w:embedTrueTypeFonts w:val="true"/>`);
+}
+
+export async function finalizeDocx(
+  docx: Buffer, opts: { updateFields: boolean; title?: string; justify?: boolean }, assets: readonly FontAsset[] = [],
+): Promise<Buffer> {
   const zip = await JSZip.loadAsync(docx);
-  let changed = false;
+  let changed = assets.length > 0;
+  if (assets.length) await embedFonts(zip, assets);
 
   const documentFile = zip.file('word/document.xml');
   if (documentFile) {
     const xml = await documentFile.async('string');
-    const scrubbed = scrubImagePaths(xml);
+    const scrubbed = scrubImagePaths(opts.justify ? justifyBody(xml) : xml);
     if (scrubbed !== xml) {
       zip.file('word/document.xml', scrubbed);
       changed = true;
@@ -432,17 +520,20 @@ export async function finalizeDocx(docx: Buffer, opts: { updateFields: boolean; 
     }
   }
 
-  const settingsFile = opts.updateFields ? zip.file('word/settings.xml') : null;
+  const settingsFile = opts.updateFields || assets.length ? zip.file('word/settings.xml') : null;
   if (settingsFile) {
-    const xml = await settingsFile.async('string');
-    if (!xml.includes('w:updateFields')) {
+    const original = await settingsFile.async('string');
+    let xml = assets.length ? enableFontEmbedding(original) : original;
+    if (opts.updateFields && !xml.includes('w:updateFields')) {
       const tag = '<w:updateFields w:val="true"/>';
       const match = AFTER_UPDATE_FIELDS.exec(xml);
-      const updated =
+      xml =
         match && match.index !== undefined
           ? xml.slice(0, match.index) + tag + xml.slice(match.index)
           : xml.replace('</w:settings>', () => `${tag}</w:settings>`);
-      zip.file('word/settings.xml', updated);
+    }
+    if (xml !== original) {
+      zip.file('word/settings.xml', xml);
       changed = true;
     }
   }

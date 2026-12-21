@@ -120,14 +120,19 @@ describe.runIf(hasTools)('real compilation with pandoc and typst', () => {
         '', '#context {',
         '  let height(sample) = measure(width: 480pt, table(columns: (12.5%,) * 8,',
         '    [Date], [Model], sample, [0.6444], [], [], [], [])).height',
+        // Compare with two actual lines in the same font. Doubling a row also
+        // counts its fixed padding twice and fails with compact fallback fonts.
         '  let one = height([short])',
+        '  let two = height([short#linebreak()row])',
+        '  let two-code = height([`a`#linebreak()`b`])',
         '  assert(height([0.1234]) == one)',
-        '  assert(height([test\\_many\\_counties\\_long\\_name\\_here\\_and\\_there]) > 2 * one)',
-        '  assert(height([`identifierthatistoolongandshouldbewrapped`]) > 2 * one)',
-        '  assert(height([#link("https://example.org")[longidentifierwithoutseparators]]) > one)',
+        '  assert(height([test\\_many\\_counties\\_long\\_name\\_here\\_and\\_there]) >= two)',
+        '  assert(height([`identifierthatistoolongandshouldbewrapped`]) >= two-code)',
+        '  assert(height([#link("https://example.org")[longidentifierwithoutseparators]]) >= two)',
         '}',
       ].join('\n'));
       await run('typst', ['compile', '--root', '.', 'doc.typ', 'doc.pdf'], { cwd: dir });
+      await run('typst', ['compile', '--ignore-system-fonts', '--root', '.', 'doc.typ', 'fallback.pdf'], { cwd: dir });
       expect((await readFile(join(dir, 'doc.pdf'))).subarray(0, 5).toString()).toBe('%PDF-');
     } finally {
       await rm(dir, { recursive: true, force: true });

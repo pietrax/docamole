@@ -49,14 +49,19 @@ export function App() {
         <LanguageSelector />
       </header>
       {missing.length > 0 && (
-        <div className="banner">
-          {tr('web.deps.missing', { names: missing.map((d) => d.name).join(', ') })} <a href="https://github.com/pietrax/docamole#installation" target="_blank" rel="noreferrer">{tr('web.deps.install')}</a>
-          {desktop && <button className="files-action" onClick={checkTools}>{tr('desktop.team.retry')}</button>}
+        <div className="banner" role="status">
+          {desktop ? <>
+            {tr('desktop.conversion.unavailable')}{' '}
+            <button className="files-action" onClick={checkTools}>{tr('desktop.team.retry')}</button>
+          </> : <>
+            {tr('web.deps.missing', { names: missing.map((d) => d.name).join(', ') })}{' '}
+            <a href="https://github.com/pietrax/docamole#installation" target="_blank" rel="noreferrer">{tr('web.deps.install')}</a>
+          </>}
         </div>
       )}
       <main>
         {desktop && <div hidden={tab !== 'files'}>
-          <FilesPage desktop={desktop} active={tab === 'files'} choice={choice}
+          <FilesPage desktop={desktop} active={tab === 'files'} choice={choice} toolsReady={!missing.length}
             select={setChoice} catalog={() => navigate('templates')} />
         </div>}
         <div hidden={tab !== 'convert'}><ConvertPage active={tab === 'convert'} /></div>

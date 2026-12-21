@@ -4,10 +4,11 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { useBundledTools } from '../dist/core/exec.js';
 import { renderDesktopFile } from '../dist/core/desktop-render.js';
 import { TeamSources } from '../dist/core/team-sources.js';
 import { buildServer } from '../dist/server/app.js';
-import { desktopActions, HOME, INSTALL, saveOptions, serialQueue, serveDesktop, trustedSender } from './bridge.mjs';
+import { desktopActions, HOME, saveOptions, serialQueue, serveDesktop, trustedSender } from './bridge.mjs';
 
 app.setName('Docamole');
 app.enableSandbox();
@@ -15,8 +16,12 @@ protocol.registerSchemesAsPrivileged([{
   scheme: 'docamole', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
 }]);
 
-// Finder starts GUI apps without the shell's Homebrew and Cargo search paths.
-if (process.platform === 'darwin') {
+if (app.isPackaged) {
+  useBundledTools(process.platform === 'darwin'
+    ? join(process.resourcesPath, '..', 'Helpers')
+    : join(process.resourcesPath, 'tools'));
+} else if (process.platform === 'darwin') {
+  // Only developers running from source need Homebrew or Cargo on PATH.
   process.env.PATH = [...new Set([
     ...(process.env.PATH || '').split(delimiter).filter(Boolean),
     '/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.cargo', 'bin'),
@@ -26,6 +31,8 @@ if (process.platform === 'darwin') {
 const smoke = process.argv.includes('--smoke-test');
 if (smoke) {
   const tmp = mkdtempSync(join(tmpdir(), 'docamole-smoke-'));
+  // No shell-installed tools are visible in preview or notarized ZIP tests.
+  if (app.isPackaged) process.env.PATH = tmp;
   app.setPath('userData', tmp);
   process.env.DOCAMOLE_HOME = tmp;
   process.env.DOCAMOLE_TEMPLATES_DIR = join(tmp, 'templates');
@@ -117,26 +124,34 @@ async function openWindow(ses) {
   win.once('closed', () => { active = undefined; });
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.on('will-redirect', event => event.preventDefault());
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url === INSTALL) void shell.openExternal(INSTALL).catch(() => {});
-    return { action: 'deny' };
-  });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   installBridge(win);
   await win.loadURL(HOME);
   if (smoke) {
     // Exercise the packaged UI, preload, catalog and real document tools.
     const profile = app.getPath('userData');
-    await writeFile(join(profile, 'check.md'), '# Docamole\n\nDesktop smoke test.', { flag: 'wx' });
+    await writeFile(join(profile, 'check.md'), '# Docamole\n\n<!-- note -->\n\nFirst line<br>Second line.', { flag: 'wx' });
     const ok = await win.webContents.executeJavaScript(`(async () => {
       const sources = await window.docamoleDesktop.team.list();
       const templates = await (await fetch('/api/templates')).json();
       const prefs = await (await fetch('/api/preferences')).json();
+      const tools = await (await fetch('/api/doctor')).json();
+      if (!['pandoc', 'typst'].every(name => tools.some(tool => tool.name === name && tool.ok))) {
+        throw new Error('Bundled document tools failed the startup check.');
+      }
       const picker = () => document.querySelector('#root .desktop-app #files-template');
       for (let i = 0; i < 50 && !picker()?.value; i++) await new Promise(resolve => setTimeout(resolve, 100));
       const template = templates.find(item => item.id === picker()?.value);
       if (!template || !Array.isArray(sources) || !prefs.offlineRequired || typeof window.require !== 'undefined') {
         return false;
       }
+      const thumbnail = await fetch('/api/templates/' + encodeURIComponent(template.id) + '/thumbnail.png');
+      if (!thumbnail.ok || thumbnail.headers.get('content-type') !== 'image/png') throw new Error('No thumbnail.');
+      const pasted = await fetch('/api/render', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-docamole': '1' },
+        body: JSON.stringify({ markdown: 'One<br/>Two', format: 'pdf', template: template.id }),
+      });
+      if (!pasted.ok || (await pasted.blob()).size < 100) throw new Error('Paste to PDF failed.');
       const [input] = await window.docamoleDesktop.pickFiles();
       const result = await window.docamoleDesktop.render({
         id: input.id, template: template.id + '@' + template.revision, formats: ['pdf', 'docx'],
@@ -168,7 +183,7 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform !== 'darwin') app.quit();
   });
   app.whenReady().then(async () => {
-    const server = await buildServer({ offline: true });
+    const server = await buildServer({ offline: true, desktop: true });
     await server.ready();
     const ses = session.fromPartition(smoke ? 'smoke' : 'persist:docamole');
     configureSession(ses, server);

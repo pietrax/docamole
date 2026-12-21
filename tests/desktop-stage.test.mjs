@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { download, toolArchives } from '../desktop/tools.mjs';
 import { stageFiles } from '../desktop/stage.mjs';
 
 // Staging asks npm for the production dependency tree, so it needs npm's own CLI.
@@ -39,5 +40,35 @@ test('a production-only staged copy serves the UI and built-in catalog independe
     assert.ok(templates.some(entry => entry.builtin && entry.slug === 'standard'));
   } finally {
     await server.close();
+  }
+});
+
+test('packages the native target and rejects unverified tool downloads', async t => {
+  const tmp = await mkdtemp(join(tmpdir(), 'tools test '));
+  t.after(() => rm(tmp, { recursive: true, force: true }));
+  t.mock.method(globalThis, 'fetch', async () => new Response('not a release archive'));
+  for (const [platform, arch] of [['darwin', 'arm64'], ['darwin', 'x64'], ['win32', 'x64']]) {
+    const files = toolArchives(platform, arch);
+    assert.ok(files.binary.path.endsWith(platform === 'win32' ? '/pandoc.exe' : '/bin/pandoc'));
+    for (const file of Object.values(files)) {
+      assert.equal(new URL(file.url).origin, 'https://github.com');
+      await assert.rejects(download(tmp, file), /Checksum mismatch/);
+    }
+    assert.deepEqual(await readdir(tmp), []);
+  }
+  assert.throws(() => toolArchives('win32', 'arm64'), /Unsupported/);
+  await assert.rejects(download(tmp, { name: 'unknown.zip' }), /Unpinned archive/);
+});
+
+test('missing bundled helpers never fall back to working tools on PATH', async t => {
+  const tmp = await mkdtemp(join(tmpdir(), 'missing helpers '));
+  t.after(() => rm(tmp, { recursive: true, force: true }));
+  const { useBundledTools, run } = await import('../dist/core/exec.js?isolated');
+  assert.throws(() => useBundledTools('relative'), /absolute/);
+  useBundledTools(tmp);
+  for (const name of ['pandoc', 'typst']) {
+    await assert.rejects(run(name, ['--version']), {
+      code: 'ENOENT', path: join(tmp, name + (process.platform === 'win32' ? '.exe' : '')),
+    });
   }
 });

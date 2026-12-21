@@ -3,6 +3,7 @@ import { lstat, open, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { imageSize } from 'image-size';
 import { isSelfContainedSvg } from './catalog.js';
+import { normalizeDesktopMarkup } from './desktop-markup.js';
 import { MdpressError } from './errors.js';
 import { run } from './exec.js';
 import type { Warning } from './render.js';
@@ -104,6 +105,8 @@ export interface PreparedDocument {
 export interface PrepareOptions {
   /** Reject remote images and raw markup instead of passing them through. */
   offline: boolean;
+  /** Adapt common formatting from desktop documents before the same offline checks. */
+  desktop?: boolean;
   /** Diagrams rendered by prepareMermaid live under the render folder. */
   mermaid?: boolean;
 }
@@ -126,9 +129,12 @@ export async function prepareDocument(markdown: string, baseDir: string, workDir
     doc.meta = Object.fromEntries(Object.entries(doc.meta).filter(([name]) => fields.has(name)));
   }
 
+  const warnings: Warning[] = [];
+  if (opts.offline && opts.desktop && normalizeDesktopMarkup(doc)) {
+    warnings.push({ key: 'warnings.desktopMarkup', params: {} });
+  }
   const images: ImageNode[] = [];
   inspect(doc, images, !opts.offline);
-  const warnings: Warning[] = [];
   const staged = new Map<string, string>();
   for (const image of images) {
     const target = image.c[2];

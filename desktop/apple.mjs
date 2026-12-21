@@ -1,7 +1,7 @@
 // Run only system tools in the signing job. Never expose npm or the app to signing credentials.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -105,15 +105,28 @@ function withIdentity(callback) {
   }
 }
 
+function documentTools(app) {
+  const dir = join(app, 'Contents', 'Helpers');
+  if (!lstatSync(dir).isDirectory()) throw new Error('Invalid document tool directory.');
+  return ['pandoc', 'typst'].map(name => {
+    const file = join(dir, name);
+    if (!lstatSync(file).isFile()) throw new Error('Invalid document helper ' + name);
+    return file;
+  });
+}
+
 export function verifyApp(app, team) {
   run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app]);
-  const details = run('codesign', ['-dv', '--verbose=4', app]);
-  if (!/^Identifier=dev\.docamole\.desktop$/m.test(details) || !/flags=.*runtime/.test(details)) {
-    throw new Error('Unexpected bundle ID or missing hardened runtime.');
-  }
-  if (team && (!details.split('\n').includes('TeamIdentifier=' + team) ||
-      !/^Authority=Developer ID Application: /m.test(details) || !/^Timestamp=/m.test(details))) {
-    throw new Error('Developer ID, team or secure timestamp did not verify.');
+  for (const file of [app, ...documentTools(app)]) {
+    const details = run('codesign', ['-dv', '--verbose=4', file]);
+    if (file === app && !/^Identifier=dev\.docamole\.desktop$/m.test(details)) {
+      throw new Error('Unexpected bundle ID.');
+    }
+    if (!/flags=.*runtime/.test(details)) throw new Error('Missing hardened runtime.');
+    if (team && (!details.split('\n').includes('TeamIdentifier=' + team) ||
+        !/^Authority=Developer ID Application: /m.test(details) || !/^Timestamp=/m.test(details))) {
+      throw new Error('Developer ID, team or secure timestamp did not verify.');
+    }
   }
 }
 
@@ -144,6 +157,7 @@ export function signApp(app, credentials) {
     }
   }
   visit(join(app, 'Contents', 'Frameworks'));
+  for (const file of documentTools(app)) sign(file);
   sign(app, true);
   verifyApp(app, adHoc ? undefined : teamID());
 }

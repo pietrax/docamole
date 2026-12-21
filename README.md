@@ -43,9 +43,12 @@ Want to try a few lines first? The [browser playground](https://docamole.dev/#pl
 
 Desktop runs on macOS and Windows. On Linux, use the [CLI and local web editor](#cli-and-local-web-editor).
 
-1. Install [Pandoc](https://pandoc.org/installing.html) 3.1.2+ and [Typst](https://github.com/typst/typst/releases) 0.12+ on your `PATH`. On macOS with Homebrew, run `brew install pandoc typst`. Desktop includes its own runtime, so you can skip Node.js.
-2. [Download the ZIP for your computer](#download-docamole-desktop), check it against its `.sha256` file from the [release](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.1) and extract it.
-3. On macOS, move `Docamole.app` to Applications and open it. On Windows, keep the extracted folder together and launch `Docamole.exe`.
+**Desktop 3.0.0-alpha.2 builds include Pandoc and Typst.** Extract the ZIP and open the app. You can export your first PDF or Word file offline, without installing anything else.
+
+- **Mac** — Move `Docamole.app` to Applications and open it.
+- **Windows** — Keep the extracted folder together and launch `Docamole.exe`.
+
+The [alpha.1 downloads above](#download-docamole-desktop) still require [Pandoc](https://pandoc.org/installing.html) 3.1.2+ and [Typst](https://github.com/typst/typst/releases) 0.12+ on your `PATH`. Check the ZIP against its matching `.sha256` file before opening it.
 
 The Windows build is not signed yet, so SmartScreen may ask for confirmation. To test a build newer than this preview, sign in to GitHub, open a [successful run](https://github.com/pietrax/docamole/actions?query=workflow%3A%22Desktop+preview%22+branch%3Afeature%2Fv3-desktop+is%3Asuccess) and scroll to **Artifacts**. Choose `docamole-macos-arm64-notarized` for Apple silicon, `docamole-macos-x64-notarized` for Intel or `docamole-windows-x64-preview` for Windows. GitHub keeps these test builds for seven days. If they have expired, [build from source](#build-from-source).
 
@@ -67,7 +70,7 @@ docamole doctor
 <details>
 <summary><strong>Windows with PowerShell</strong> · Install tools and extract the ZIP</summary>
 
-Install any missing tools with WinGet. For Desktop, use only the Pandoc and Typst commands.
+Install any missing tools with WinGet. Desktop alpha.2 and later already include the document tools.
 
 ```powershell
 winget install -e --id JohnMacFarlane.Pandoc
@@ -115,7 +118,7 @@ The ZIP and tarball examples create `sample.pdf` and `sample.docx`. To use `doca
 
 You can add up to 200 `.md` or `.markdown` files at a time. The whole batch uses the displayed template revision. Use **Change** to choose a single output folder. If a file fails, click **Convert** again to retry only unfinished files.
 
-Desktop renders [offline](docs/offline.md). Keep PNG and JPEG images inside the document folder or its subfolders and use relative paths. For text without local images, try **Paste text**.
+Desktop renders [offline](docs/offline.md). Starting with alpha.2, it converts common HTML formatting and page breaks automatically. Keep PNG and JPEG images inside the document folder or its subfolders and use relative paths. For text without local images, try **Paste text**.
 
 ### Write your own brief with the CLI
 

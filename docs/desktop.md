@@ -1,8 +1,8 @@
 # Docamole Desktop
 
-Docamole Desktop 3.0.0-alpha.1 is a [development preview](#build-and-test-from-source) for macOS (Apple silicon and Intel) and Windows (x64).
+Docamole Desktop 3.0.0-alpha.2 is a [development preview](#build-and-test-from-source) for macOS (Apple silicon and Intel) and Windows (x64).
 
-Install [Pandoc](https://pandoc.org/installing.html) 3.1.2+ and [Typst](https://github.com/typst/typst/releases) 0.12+ on your `PATH`. Install the template fonts on each computer.
+Extract the ZIP. On Mac, move `Docamole.app` to Applications and open it. On Windows, keep the folder together and open `Docamole.exe`. The app includes everything needed for local PDF and Word export, including Pandoc and Typst. A custom typeface may look different if it is missing on your computer.
 
 ## Convert a report
 
@@ -12,7 +12,7 @@ Install [Pandoc](https://pandoc.org/installing.html) 3.1.2+ and [Typst](https://
 
 Docamole preserves your originals. The sample folder already contains both outputs, so the new pair gets the next available number, `fleet (2).pdf` and `fleet (2).docx`. If a file fails, **Convert** retries only unfinished files.
 
-Desktop always uses [offline rendering](offline.md). Keep PNG or JPEG images under the Markdown folder and use relative paths. Remote images are rejected. Export diagrams to PNG first.
+Desktop always uses [offline rendering](offline.md). Files and pasted text support common HTML formatting, line breaks inside tables and explicit page breaks. Docamole leaves the original file alone. It displays unsupported commands as text and flags the result for review. Keep PNG or JPEG images under the Markdown folder and use relative paths. Remote images are rejected. Export diagrams to PNG first.
 
 ## Share a template privately
 
@@ -32,7 +32,7 @@ Docamole refuses downgrades, changes to the template ID or slug, and different c
 
 ## Build and test from source
 
-Use Node.js 24+ and npm. Run these commands from the repository root with internet access for dependency and Electron downloads.
+Use Node.js 24+, npm, Pandoc 3.1.2+ and Typst 0.12+ when running from source. Internet access is needed at build time for dependencies, Electron and pinned tool archives. On Windows, packaging also requires Rust 1.92+ and the MSVC x64 build tools. Run these commands from the repository root.
 
 ```sh
 npm ci
@@ -41,6 +41,8 @@ npm run desktop:test
 npm run desktop
 ```
 
-`desktop:test` builds the app and checks the UI, file queue, template updates and desktop bridge. Rendering tests require Pandoc and Typst. After closing the app, run `npm run desktop:package` on the target platform. It creates a ZIP, extracts it into a temporary directory and starts the extracted app with an isolated profile. It checks the UI and catalog and converts a sample into PDF and Word before placing the ZIP and its `.zip.sha256` checksum in `release/desktop/`.
+`desktop:test` builds the app and checks the UI, file queue, template updates and desktop bridge. Rendering tests require Pandoc and Typst. After closing the app, run `npm run desktop:package` on the target platform. It creates a ZIP, extracts it into a temporary directory and starts the extracted app with an isolated profile and an empty tool search path. It checks the UI, catalog, thumbnail and pasted text, then converts a sample into PDF and Word. The ZIP and its `.zip.sha256` checksum appear in `release/desktop/` after these checks pass.
 
-Extract the full ZIP and launch `Docamole.app` or `Docamole.exe`. Pandoc and Typst remain external. The [Desktop preview workflow](../.github/workflows/desktop.yml) keeps test builds for seven days and publishes no release. Preview releases such as [3.0.0-alpha.1](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.1) attach the verified `-notarized` Mac ZIPs and the Windows ZIP from one run, with their checksums. Windows builds are unsigned. Mac artifacts ending in `-preview` are ad hoc builds. For distribution, use only the `-notarized` artifacts produced by the [Apple signing jobs](apple-signing.md).
+The [packager](../desktop/tools.mjs) verifies each archive with SHA-256 before extraction. It includes [Pandoc 3.14](https://github.com/jgm/pandoc/releases/tag/3.14) and [Typst 0.15.1](https://github.com/typst/typst/releases/tag/v0.15.1) as separate executables. The Windows build links the C runtime into Typst. Licenses, notices and the Pandoc source archive are in `Contents/Resources/third-party` on macOS and `resources/third-party` on Windows.
+
+The [Desktop preview workflow](../.github/workflows/desktop.yml) keeps test builds for seven days and publishes no release. Preview releases such as [3.0.0-alpha.1](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.1) attach the verified `-notarized` Mac ZIPs and the Windows ZIP from one run, with their checksums. Windows builds are unsigned. Mac artifacts ending in `-preview` are ad hoc builds. For distribution, use only the `-notarized` artifacts produced by the [Apple signing jobs](apple-signing.md).

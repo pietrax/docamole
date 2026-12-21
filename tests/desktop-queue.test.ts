@@ -5,7 +5,7 @@ it('converts sequentially, pins the selected revision and continues on failure',
   const sources = ['a', 'b', 'c'].map((id) => ({ id, name: 'same.md' }));
   const events: Job[] = [];
   let active = 0;
-  const settings = { template: 'proposal@5', formats: ['pdf' as const, 'docx' as const], folder: 'output' };
+  const settings = { template: 'proposal@5', formats: ['pdf' as const, 'docx' as const], folder: 'output', lang: 'it' as const };
   const requests: unknown[] = [];
   const order: number[] = [];
   await renderBatch(sources, async (request) => {

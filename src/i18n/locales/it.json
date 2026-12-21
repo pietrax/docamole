@@ -64,6 +64,7 @@
     "imageNotFound": "Immagine non trovata, sostituita dal testo alternativo: {src}",
     "imageUnreachable": "Immagine non raggiungibile, sostituita dal testo alternativo: {src}",
     "imageRejected": "Immagine scartata, sostituita dal testo alternativo: {src}. Usa un file PNG, JPEG, GIF o SVG autonomo dentro la cartella del documento, con un percorso relativo.",
+    "desktopMarkup": "Alcuni elementi hanno una formattazione semplificata. Controlla il documento prima di condividerlo.",
     "tool": "{details}"
   },
   "document": {
@@ -307,7 +308,7 @@
     "discard": "Vuoi scartare le modifiche al template non ancora salvate?",
     "title": "Converti file Markdown",
     "subtitle": "Scegli un template ed esporta uno o più file sul tuo computer.",
-    "invalid": "Trascina un file Markdown dal computer.",
+    "invalid": "Scegli fino a 200 file Markdown (.md o .markdown) dal computer.",
     "drop": "Trascina qui i file Markdown",
     "more": "Aggiungi altri file",
     "browse": "Scegli file",
@@ -323,7 +324,7 @@
     "template": "Template",
     "catalog": "Apri catalogo",
     "chooseTemplate": "Scegli un template",
-    "missing": "Il template o la revisione precedente non è disponibile. Scegline un altro.",
+    "missing": "Il template o la revisione non è disponibile. Scegli un altro template dal catalogo.",
     "formats": "Formati di uscita",
     "save": "Salva in",
     "change": "Cambia",
@@ -335,6 +336,20 @@
     "again": "Converti di nuovo tutti i file",
     "convert": "Converti ({count})",
     "safe": "Se un file esiste già, la nuova copia avrà un numero nel nome.",
+    "conversion": {
+      "unavailable": "Il convertitore integrato non è disponibile. Se il problema persiste, reinstalla l’ultima versione di Docamole.",
+      "options": "Scegli un file Markdown, un template e almeno un formato (PDF o Word).",
+      "file": "Scegli un file Markdown (.md o .markdown). Le cartelle e i collegamenti non sono supportati.",
+      "folder": "Scegli una cartella in cui puoi salvare i documenti.",
+      "selectAgain": "Seleziona di nuovo il file originale e la cartella di destinazione.",
+      "space": "Libera spazio sul disco o scegli una cartella su un altro disco.",
+      "access": "Verifica di poter aprire il file originale e salvare documenti nella cartella scelta.",
+      "reveal": "Impossibile mostrare il documento. Cercalo nella cartella scelta.",
+      "catalog": "Impossibile caricare i template. Riprova.",
+      "metadata": "Controlla i dati del documento tra le prime due righe con --- all’inizio del file.",
+      "failed": "Impossibile convertire questo file. Prova un altro template o esporta un formato alla volta.",
+      "review": "Il convertitore ha segnalato un problema. Controlla il documento salvato prima di condividerlo."
+    },
     "team": {
       "title": "Template del team",
       "description": "Salva una copia locale da usare anche offline. Scegli tu quando verificare e applicare gli aggiornamenti.",

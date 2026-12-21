@@ -132,14 +132,15 @@ test('picker, render and reveal use opaque, scoped handles and ignore injected p
   assert.throws(() => actions.dropped(['relative.md']), /Markdown/);
   assert.throws(() => actions.dropped([join(tmpdir(), 'note.exe')]), /Markdown/);
   const args = { id: picked.id, folder: dest.id, formats: ['pdf'], template: 'report@1' };
+  await assert.rejects(actions.render({ ...args, lang: 'invalid' }), /language/);
   await assert.rejects(actions.render({ ...args, id: file }), /again/);
   await assert.rejects(actions.render({ ...args, folder: picked.id }), /again/);
   await assert.rejects(actions.render({ ...args, formats: ['exe'] }), /PDF/);
   assert.throws(() => actions.reveal(picked.id), /again/);
-  const result = await actions.render({ ...args, file: 'arbitrary', outputDir: 'arbitrary' });
+  const result = await actions.render({ ...args, lang: 'it', file: 'arbitrary', outputDir: 'arbitrary' });
   assert.equal(result.outputs[0].name, 'notes.pdf');
   actions.reveal(result.outputs[0].id);
-  assert.deepEqual(seen, [{ file, outputDir: folder, formats: ['pdf'], template: 'report@1' }, output]);
+  assert.deepEqual(seen, [{ file, outputDir: folder, formats: ['pdf'], template: 'report@1', lang: 'it' }, output]);
 });
 
 test('serialize edits, team updates and renders even when a write fails', async () => {

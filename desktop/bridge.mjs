@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { basename, extname, isAbsolute, join } from 'node:path';
 import { ID_RE } from '../dist/core/theme.js';
+import { isLanguage, t } from '../dist/i18n/index.js';
 
 export const HOME = 'docamole://app/';
-export const INSTALL = 'https://github.com/pietrax/docamole#installation';
 const MAX_BODY = 6 * 1024 * 1024;
 const CSP = [
   "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
@@ -92,9 +92,9 @@ export function desktopActions({ serial, team, pickFiles, chooseFolder, pickZip,
     map.set(id, path);
     return { id, name: basename(path) || path };
   }
-  function resolve(map, id) {
+  function resolve(map, id, lang) {
     const path = map.get(string(id));
-    if (!path) throw Error('Select the file or folder again.');
+    if (!path) throw Error(t('desktop.conversion.selectAgain', {}, lang));
     return path;
   }
   function register(paths) {
@@ -111,14 +111,16 @@ export function desktopActions({ serial, team, pickFiles, chooseFolder, pickZip,
       const folder = await chooseFolder();
       return folder ? remember(folders, folder) : null;
     },
-    render: async ({ id, template, formats, folder }) => {
+    render: async ({ id, template, formats, folder, lang }) => {
+      if (lang !== undefined && !isLanguage(lang)) throw Error('Invalid language.');
       if (!Array.isArray(formats) || !formats.length || formats.length > 2 ||
         !formats.every(kind => kind === 'pdf' || kind === 'docx') || new Set(formats).size !== formats.length) {
-        throw Error('Choose PDF, Word or both.');
+        throw Error(t('desktop.conversion.options', {}, lang));
       }
       const options = {
-        file: resolve(files, id), template: string(template), formats,
-        outputDir: folder === undefined ? undefined : resolve(folders, folder),
+        file: resolve(files, id, lang), template: string(template), formats,
+        outputDir: folder === undefined ? undefined : resolve(folders, folder, lang),
+        ...(lang === undefined ? {} : { lang }),
       };
       const result = await serial(() => renderFile(options));
       return { outputs: result.outputs.map(path => remember(outputs, path)), warnings: result.warnings };

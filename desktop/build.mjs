@@ -6,6 +6,7 @@ import { flipFuses, FuseState, FuseV1Options, FuseVersion, getCurrentFuseWire } 
 import { packager } from '@electron/packager';
 import icons from 'png2icons';
 import { signApp } from './apple.mjs';
+import { stageTools } from './tools.mjs';
 import { stageFiles } from './stage.mjs';
 import app from './package.json' with { type: 'json' };
 import { tmpdir } from 'node:os';
@@ -73,6 +74,7 @@ async function bundle(tmp) {
     dir, out: join(tmp, 'bundles'), icon, platform, arch, asar: false, prune: false,
   });
   const macApp = join(output, 'Docamole.app');
+  await stageTools(tmp, mac ? join(macApp, 'Contents', 'Resources') : join(output, 'resources'));
   // Flip the fuses before signing: they change the Electron binary.
   await flipFuses(mac ? macApp : join(output, 'Docamole.exe'), {
     version: FuseVersion.V1,
@@ -94,7 +96,7 @@ async function bundle(tmp) {
   const executable = join(extracted, mac ? 'Docamole.app/Contents/MacOS/Docamole' : 'Docamole.exe');
   await assertFuses(mac ? join(extracted, 'Docamole.app') : executable);
   run(executable, ['--smoke-test'], { cwd: tmp, timeout: 90000 });
-  console.log('Extracted app passed fuse, startup, PDF and DOCX checks.');
+  console.log('Extracted app passed fuse, startup, thumbnail, paste, PDF and DOCX checks with an empty tool search path.');
   const digest = createHash('sha256');
   for await (const chunk of createReadStream(zip)) digest.update(chunk);
   await copyFile(zip, join(destination, file));

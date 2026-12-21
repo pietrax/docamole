@@ -28,6 +28,7 @@ export interface RenderRequest {
   logoPath: string | null;
   kind: RenderKind;
   offline?: boolean;
+  desktop?: boolean;
   mermaid?: boolean;
   /** Text pasted into a browser has no local asset directory. */
   pasted?: boolean;
@@ -47,6 +48,7 @@ export interface RenderResult {
 }
 
 const FILTERS = {
+  pageBreak: join(assetsDir, 'filters', 'pagebreak.lua'),
   variables: join(assetsDir, 'filters', 'variables.lua'),
   offline: join(assetsDir, 'filters', 'offline.lua'),
   images: join(assetsDir, 'filters', 'images.lua'),
@@ -110,6 +112,7 @@ function readerArgs(req: RenderRequest, meta: DocMeta): string[] {
   return [
     'input.json', '-f', 'json',
     ...(req.offline ? ['--sandbox'] : []),
+    ...(req.offline && req.desktop ? ['--lua-filter', FILTERS.pageBreak] : []),
     ...(meta.variables ? ['--lua-filter', FILTERS.variables] : []),
   ];
 }
@@ -221,6 +224,7 @@ export async function render(req: RenderRequest): Promise<RenderResult> {
     }
     const prepared = await prepareDocument(markdown, req.pasted ? work : req.baseDir, work, {
       offline: Boolean(req.offline),
+      desktop: req.desktop,
       mermaid: req.mermaid,
     });
     if (req.logoPath) {
@@ -261,6 +265,7 @@ export function outputPaths(input: string, output?: string): Record<Format, stri
 
 export interface RenderFileOptions {
   offline?: boolean;
+  desktop?: boolean;
   mermaid?: boolean;
   templateRef?: string;
   formats: Format[];
@@ -298,6 +303,7 @@ export async function renderFile(file: string, opts: RenderFileOptions): Promise
       kind,
       overrides: opts.overrides,
       offline: opts.offline,
+      desktop: opts.desktop,
       mermaid: opts.mermaid,
       debug: opts.debug,
     });

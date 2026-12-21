@@ -42,6 +42,10 @@ Start the web interface with `docamole serve --offline` to enforce the policy fo
 
 The MCP server always uses offline rendering.
 
+### Desktop files and pasted text
+
+Desktop alpha.2 and later first convert common formatting into structured document elements, including `<br>`, bold, italic and explicit page breaks. Comments are skipped. Unsupported instructions are shown as literal text with a review notice. The original file stays untouched. The same offline validation then checks the result, including images. Page breaks use a fixed output instruction for each format. The CLI and MCP continue to reject raw markup in offline mode.
+
 ## Without --offline
 
 Standard rendering is less strict, but it still keeps a document inside its own folder, so you can render Markdown received from other people without exposing other files on your computer.

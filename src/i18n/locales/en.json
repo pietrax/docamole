@@ -64,6 +64,7 @@
     "imageNotFound": "Image not found, replaced by its alt text: {src}",
     "imageUnreachable": "Image unreachable, replaced by its alt text: {src}",
     "imageRejected": "Image skipped, replaced by its alt text: {src}. Use a PNG, JPEG, GIF or self-contained SVG file inside the document folder, with a relative path.",
+    "desktopMarkup": "Some formatting was simplified. Check the document before sharing it.",
     "tool": "{details}"
   },
   "document": {
@@ -307,7 +308,7 @@
     "discard": "Discard unsaved template changes?",
     "title": "Convert Markdown files",
     "subtitle": "Choose a template and export one or more files on your computer.",
-    "invalid": "Drop a Markdown file from your computer.",
+    "invalid": "Choose up to 200 Markdown files (.md or .markdown) from this computer.",
     "drop": "Drop Markdown files here",
     "more": "Add more files",
     "browse": "Choose files",
@@ -323,7 +324,7 @@
     "template": "Template",
     "catalog": "Browse catalog",
     "chooseTemplate": "Select a template",
-    "missing": "The previous template or revision is unavailable. Select another one.",
+    "missing": "Template or revision not found. Choose another template from the catalog.",
     "formats": "Output formats",
     "save": "Save to",
     "change": "Change",
@@ -335,6 +336,20 @@
     "again": "Convert all again",
     "convert": "Convert ({count})",
     "safe": "Existing files keep their names. New copies get a number.",
+    "conversion": {
+      "unavailable": "The built-in converter is unavailable. If the problem persists, reinstall the latest version of Docamole.",
+      "options": "Choose a Markdown file, a template and at least one format (PDF or Word).",
+      "file": "Choose a regular Markdown file (.md or .markdown) instead of a folder or shortcut.",
+      "folder": "Choose a folder where you can save documents.",
+      "selectAgain": "Select the source file and output folder again.",
+      "space": "Free up some disk space or choose a folder on another drive.",
+      "access": "Check that you can open the source file and save documents in the selected folder.",
+      "reveal": "Could not show the document. Look for it in the selected folder.",
+      "catalog": "Could not load the templates. Try again.",
+      "metadata": "Check the document details between the first two lines marked with --- at the start of the file.",
+      "failed": "Could not convert this file. Try another template or export one format at a time.",
+      "review": "The converter reported a warning. Check the saved document before sharing it."
+    },
     "team": {
       "title": "Team templates",
       "description": "Save a local copy for offline use. You decide when to check for changes and apply them.",

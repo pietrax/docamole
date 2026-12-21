@@ -7,22 +7,19 @@ import { matchesRef } from '../preferences';
 interface FilesProps {
   desktop: DocamoleDesktop;
   active: boolean;
+  toolsReady: boolean;
   choice: string | null;
   select: (id: string) => void;
   catalog: () => void;
 }
 
-function message(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
-}
-
-export function FilesPage({ desktop, active, choice, select, catalog }: FilesProps) {
-  const { t: tr } = useI18n();
+export function FilesPage({ desktop, active, toolsReady, choice, select, catalog }: FilesProps) {
+  const { lang, t: tr } = useI18n();
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [defaultRef, setDefaultRef] = useState('');
   const [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [formats, setFormats] = useState<Format[]>(['pdf', 'docx']);
   const [folder, setFolder] = useState<DesktopHandle | null>(null);
@@ -39,25 +36,25 @@ export function FilesPage({ desktop, active, choice, select, catalog }: FilesPro
     if (!active) return;
     let cancelled = false;
     setReady(false);
-    setLoadError('');
+    setLoadError(false);
     Promise.all([api.listTemplates(), api.preferences()]).then(([list, prefs]) => {
       if (cancelled) return;
       setTemplates(list);
       setDefaultRef(prefs.defaultTemplate);
       setReady(true);
-    }).catch((e) => { if (!cancelled) setLoadError(message(e)); });
+    }).catch(() => { if (!cancelled) setLoadError(true); });
     return () => { cancelled = true; };
   }, [active, attempt]);
 
-  async function run(task: () => Promise<void>) {
+  async function run(task: () => Promise<void>, failure = 'desktop.conversion.failed') {
     if (lock.current) return;
     lock.current = true;
     setError('');
     setBusy(true);
     try {
       await task();
-    } catch (e) {
-      setError(message(e));
+    } catch {
+      setError(failure);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -67,17 +64,17 @@ export function FilesPage({ desktop, active, choice, select, catalog }: FilesPro
   function add(files?: File[]) {
     void run(async () => {
       const picked = await (files ? desktop.dropped(files) : desktop.pickFiles());
-      if (files && !picked.length) throw new Error(tr('desktop.invalid'));
+      if (files && !picked.length) return setError('desktop.invalid');
       setJobs((list) => [...list, ...picked.map((file) => ({ ...file, state: 'ready' as const }))]);
-    });
+    }, 'desktop.invalid');
   }
 
   function convert() {
-    if (!selected || !ready || !count || !formats.length) return;
+    if (!toolsReady || !selected || !ready || !count || !formats.length) return;
     void run(async () => {
       // Retry only unfinished jobs. A fresh export of the entire queue is explicit.
       const batch = pending.length ? pending : jobs;
-      const settings = { template: `${selected.id}@${selected.revision}`, formats, folder: folder?.id };
+      const settings = { template: `${selected.id}@${selected.revision}`, formats, folder: folder?.id, lang };
       await renderBatch(batch, desktop.render, settings, (_, next) => {
         setJobs((list) => list.map((item) => item.id === next.id ? next : item));
       });
@@ -107,7 +104,7 @@ export function FilesPage({ desktop, active, choice, select, catalog }: FilesPro
             <span className="files-types">.md &nbsp;·&nbsp; .markdown</span>
             <span className="files-browse">{tr('desktop.browse')}</span>
           </button>
-          {error && <p className="error" role="alert">{error}</p>}
+          {error && <p className="error" role="alert">{tr(error)}</p>}
           {jobs.length > 0 && <section className="files-queue">
             <div className="files-line">
               <h3 aria-live="polite">{tr('desktop.progress', { done: jobs.length - pending.length, count: jobs.length })}</h3>
@@ -130,7 +127,7 @@ export function FilesPage({ desktop, active, choice, select, catalog }: FilesPro
                     {job.result.outputs.map((output) => (
                       <button key={output.id} className="files-action" title={tr('desktop.reveal')}
                         aria-label={tr('desktop.showFile', { name: output.name })}
-                        onClick={() => desktop.reveal(output.id).catch((e) => setError(message(e)))}>
+                        onClick={() => desktop.reveal(output.id).catch(() => setError('desktop.conversion.reveal'))}>
                         <bdi>{output.name}</bdi> ↗
                       </button>
                     ))}
@@ -162,7 +159,7 @@ export function FilesPage({ desktop, active, choice, select, catalog }: FilesPro
               {selected && <small>{tr('desktop.team.revision', { revision: selected.revision })} · {selected.slug}</small>}
             </div>
           </div>
-          {loadError && <p className="error" role="alert">{loadError}{' '}
+          {loadError && <p className="error" role="alert">{tr('desktop.conversion.catalog')}{' '}
             <button onClick={() => setAttempt((n) => n + 1)}>{tr('desktop.team.retry')}</button></p>}
           {ready && !selected && <p className="error" role="alert">{tr('desktop.missing')}</p>}
 
@@ -183,7 +180,7 @@ export function FilesPage({ desktop, active, choice, select, catalog }: FilesPro
             {folder && <button className="files-action" disabled={busy} onClick={() => setFolder(null)}>{tr('desktop.reset')}</button>}
           </div>
           <button className="files-folder" disabled={busy}
-            onClick={() => void run(async () => { const dir = await desktop.chooseFolder(); if (dir) setFolder(dir); })}>
+            onClick={() => void run(async () => { const dir = await desktop.chooseFolder(); if (dir) setFolder(dir); }, 'desktop.conversion.folder')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <path d="M3 19V5q0-1 1-1h5l3 3h8q1 0 1 1v11q0 1-1 1H4q-1 0-1-1ZM3 10h18" />
             </svg>
@@ -191,7 +188,7 @@ export function FilesPage({ desktop, active, choice, select, catalog }: FilesPro
             <span>{tr('desktop.change')}</span>
           </button>
           <button className="primary files-submit" onClick={convert}
-            disabled={busy || !ready || !selected || !count || !formats.length}>
+            disabled={busy || !toolsReady || !ready || !selected || !count || !formats.length}>
             {working >= 0 ? tr('desktop.converting', { name: jobs[working].name })
               : !formats.length ? tr('desktop.noFormat')
               : !count ? tr('desktop.export')

@@ -26,7 +26,7 @@ jobs:
           - os: windows-2025
             target: windows-x64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,8 +123,7 @@ jobs:
           ditto -x -k "notarized/$zip" verified
           node desktop/apple.mjs verify verified/Docamole.app
           (cd notarized && shasum -a 256 "$zip" > "$zip.sha256")
-      - uses: ./.github/actions/setup-tools
-      - name: Test PDF and Word from the notarized app
+      - name: Test PDF and Word from the notarized app without system tools
         run: verified/Docamole.app/Contents/MacOS/Docamole --smoke-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

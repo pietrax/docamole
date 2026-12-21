@@ -9,6 +9,7 @@ import open from 'open';
 import { Catalog, type CatalogEntry } from '../core/catalog.js';
 import { defaultTemplateRef, readConfig, writeConfig, type Config } from '../core/config.js';
 import { checkDeps } from '../core/deps.js';
+import { desktopMessage, desktopWarnings } from '../core/desktop-render.js';
 import { MdpressError, localizeIssue, type ErrorCode } from '../core/errors.js';
 import { listFonts } from '../core/fonts.js';
 import { webDistDir } from '../core/paths.js';
@@ -47,7 +48,7 @@ interface RenderBody {
   cover?: unknown;
 }
 
-export async function buildServer(opts: { catalog?: Catalog; language?: Language; offline?: boolean } = {}): Promise<FastifyInstance> {
+export async function buildServer(opts: { catalog?: Catalog; language?: Language; offline?: boolean; desktop?: boolean } = {}): Promise<FastifyInstance> {
   const catalog = opts.catalog ?? Catalog.default();
   let serverLanguage: Language =
     opts.language ?? detectLanguage({ config: (await readConfig().catch(() => ({}) as Config)).language, env: process.env });
@@ -75,11 +76,12 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
   app.setErrorHandler((err, req, reply) => {
     const lang = requestLanguage(req);
     if (err instanceof MdpressError) {
+      const desktopRender = opts.desktop && (req.routeOptions.url === '/api/render' || req.routeOptions.url === '/api/preview');
       return reply.code(STATUS[err.code]).send({
-        error: err.localize(lang),
+        error: desktopRender ? desktopMessage(err, lang) : err.localize(lang),
         code: err.code,
         key: err.key,
-        params: err.params,
+        params: desktopRender ? {} : err.params,
         errors: err.issues.map((issue) => ({ ...issue, message: localizeIssue(issue, lang) })),
       });
     }
@@ -108,7 +110,7 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
 
   app.get('/api/preferences', async () => ({
     defaultTemplate: await defaultTemplateRef(),
-    offlineRequired: Boolean(opts.offline),
+    offlineRequired: Boolean(opts.desktop || opts.offline),
   }));
 
   app.put<{ Body: { ref?: unknown } | undefined }>('/api/default-template', async (req) => {
@@ -214,7 +216,8 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
       template: entry.template,
       logoPath: entry.logoPath,
       kind: format,
-      offline: Boolean(opts.offline) || b.offline === true,
+      offline: Boolean(opts.desktop || opts.offline) || b.offline === true,
+      desktop: opts.desktop,
       pasted: true,
       overrides: {
         toc: typeof b.toc === 'boolean' ? b.toc : undefined,
@@ -223,10 +226,12 @@ export async function buildServer(opts: { catalog?: Catalog; language?: Language
     });
     // Reply in the client's protocol without duplicating long warning lists.
     const warningHeader = req.headers['x-docamole'] === '1' ? 'x-docamole-warnings' : 'x-mdpress-warnings';
+    const lang = requestLanguage(req);
+    const warnings = opts.desktop ? desktopWarnings(result.warnings, lang) : result.warnings.map((w) => localizeWarning(w, lang));
     return reply
       .type(format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       .header('content-disposition', contentDisposition(`${stem}.${format}`))
-      .header(warningHeader, encodeURIComponent(JSON.stringify(result.warnings.map((w) => localizeWarning(w, requestLanguage(req))))))
+      .header(warningHeader, encodeURIComponent(JSON.stringify(warnings)))
       .send(result.data);
   });
 

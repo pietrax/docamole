@@ -1,4 +1,5 @@
 import type { TeamPreview, TeamSource } from '../../src/core/team-sources.js';
+import type { Language } from '../../src/i18n/index.js';
 
 export interface DesktopHandle {
   id: string;
@@ -6,12 +7,13 @@ export interface DesktopHandle {
 }
 
 export type Format = 'pdf' | 'docx';
+type RenderSettings = { template: string; formats: Format[]; folder?: string; lang?: Language };
 export type Result = { outputs: DesktopHandle[]; warnings: string[] };
 export interface DocamoleDesktop {
   pickFiles(): Promise<DesktopHandle[]>;
   dropped(files: File[]): Promise<DesktopHandle[]>;
   chooseFolder(): Promise<DesktopHandle | null>;
-  render(req: { id: string; template: string; formats: Format[]; folder?: string }): Promise<Result>;
+  render(req: RenderSettings & { id: string }): Promise<Result>;
   reveal(id: string): Promise<void>;
   team: {
     list(): Promise<TeamSource[]>;
@@ -36,7 +38,7 @@ export type Job = DesktopHandle & (
 export async function renderBatch(
   jobs: DesktopHandle[],
   render: DocamoleDesktop['render'],
-  settings: { template: string; formats: Format[]; folder?: string },
+  settings: RenderSettings,
   update: (index: number, job: Job) => void,
 ) {
   // Resolve each file independently so a broken input doesn't block its neighbours.

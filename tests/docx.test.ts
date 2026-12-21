@@ -226,7 +226,11 @@ describe('header and footer layout', () => {
       const xml = (await unzipText(data, 'word/document.xml'))!;
       const header = (await unzipText(data, 'word/header1.xml'))!;
       const footer = (await unzipText(data, 'word/footer1.xml'))!;
-      expect(await unzipText(data, 'word/styles.xml')).toContain('w:styleId="DocamoleBand"');
+      const styles = (await unzipText(data, 'word/styles.xml'))!;
+      expect(styles).toContain('w:styleId="DocamoleBand"');
+      const bodyTable = styles.split('w:styleId="Table"')[1].split('</w:style>')[0];
+      expect(bodyTable).toMatch(/<w:trPr><w:cantSplit\s*\/><\/w:trPr>/);
+      expect(xml).toContain('<w:tblStyle w:val="Table"');
       for (const band of [header, footer]) expect(band).toContain('<w:tblStyle w:val="DocamoleBand"/>');
       expect(xml).not.toContain('DocamoleBand');
       const margin = (name: string) => Number(new RegExp('w:' + name + '="(\\d+)"').exec(xml)?.[1]);
@@ -239,7 +243,7 @@ describe('header and footer layout', () => {
       expect(xml.match(/<w:gridCol\b/g)).toHaveLength(8);
       expect(xml.match(/<w:tr>/g)).toHaveLength(96);
       expect(xml).toContain('<w:tblHeader');
-      expect(xml).not.toMatch(/<w:(?:noWrap|tblpPr|cantSplit)\b/);
+      expect(xml).not.toMatch(/<w:(?:noWrap|tblpPr)\b/);
       expect(xml).toContain('test_city_coast_94');
     } finally {
       await rm(dir, { recursive: true, force: true });

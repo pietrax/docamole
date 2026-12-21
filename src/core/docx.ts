@@ -86,6 +86,9 @@ function tableStyle(t: Template): StyleDef {
       '<w:tblPr><w:tblStyleRowBandSize w:val="1"/>' +
       `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(side).join('')}</w:tblBorders>` +
       '<w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+      // Avoid orphaning the last few characters of a row under a repeated header.
+      // Word still flows a row taller than one page over as many pages as needed.
+      '<w:trPr><w:cantSplit/></w:trPr>' +
       `<w:tblStylePr w:type="firstRow"><w:rPr><w:b/><w:bCs/></w:rPr><w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="${hex(t.colors.accent)}"/></w:tcBorders></w:tcPr></w:tblStylePr>` +
       band,
   };

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import JSZip from 'jszip';
 import { buildReferenceDocx, finalizeDocx, xmlEscape, type DocxContext } from '../src/core/docx.js';
+import { render } from '../src/core/render.js';
 import { parseTemplate } from '../src/core/theme.js';
-import { makePng, SVG_LOGO, unzipText } from './helpers.js';
+import { hasTools, makePng, SVG_LOGO, tempDir, unzipText } from './helpers.js';
 
 async function minimalBase(): Promise<Buffer> {
   const zip = new JSZip();
@@ -174,6 +177,75 @@ describe('finalizeDocx', () => {
 });
 
 describe('header and footer layout', () => {
+  it('uses the displayed logo size and leaves sufficient margins unchanged', async () => {
+    const { text } = await build(
+      { header: { left: { type: 'logo' }, rule: true }, logo: { height: 45 } },
+      { logo: { data: makePng(300, 10), ext: 'png' } },
+    );
+    expect(await text('word/document.xml')).toContain('w:top="1417"');
+  });
+
+  it('reserves space for explicit lines in resolved band fields', async () => {
+    const { text } = await build(
+      { header: { center: { type: 'text', value: '{title}' }, textSize: 12 } },
+      { meta: { title: 'First\nSecond\nThird' } },
+    );
+    const doc = await text('word/document.xml');
+    const top = Number(/w:top="(\d+)"/.exec(doc)?.[1]);
+    const start = Number(/w:header="(\d+)"/.exec(doc)?.[1]);
+    expect(top - start).toBeGreaterThanOrEqual(3 * 12 * 20 + 170);
+  });
+
+  it('does not let oversized multiline metadata set margins beyond the page', async () => {
+    const { text } = await build(
+      { header: { center: { type: 'text', value: '{title}' } } },
+      { meta: { title: 'Row\n'.repeat(100) } },
+    );
+    expect(await text('word/document.xml')).toContain('w:top="1417"');
+  });
+
+  it.runIf(hasTools)('keeps a long editable table clear of both band rules after Pandoc export', async () => {
+    const dir = await tempDir();
+    try {
+      const logoPath = join(dir, 'logo.png');
+      await writeFile(logoPath, makePng(90, 45));
+      const template = tpl({
+        page: { margins: { top: 20, bottom: 15 } },
+        header: { center: { type: 'logo' }, right: { type: 'text', value: '{title}' }, rule: true },
+        footer: { rule: true },
+        logo: { file: 'logo.png', height: 12 },
+      });
+      const markdown = [
+        '| Date | Model | Sample | Mean | North | West | South | East |',
+        '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |',
+        ...Array.from({ length: 95 }, (_, i) => '| 2026-11-04 | v6A | test_city_coast_' + i + ' | 0.6342 | 0.8149 | | 0.9009 | |'),
+      ].join('\n');
+      const { data } = await render({
+        markdown, template, baseDir: dir, fallbackTitle: 'Survey model versions', logoPath, kind: 'docx', desktop: true, offline: true,
+      });
+      const xml = (await unzipText(data, 'word/document.xml'))!;
+      const header = (await unzipText(data, 'word/header1.xml'))!;
+      const footer = (await unzipText(data, 'word/footer1.xml'))!;
+      expect(await unzipText(data, 'word/styles.xml')).toContain('w:styleId="DocamoleBand"');
+      for (const band of [header, footer]) expect(band).toContain('<w:tblStyle w:val="DocamoleBand"/>');
+      expect(xml).not.toContain('DocamoleBand');
+      const margin = (name: string) => Number(new RegExp('w:' + name + '="(\\d+)"').exec(xml)?.[1]);
+      const logoTwips = Number(/<wp:extent [^>]*cy="(\d+)"/.exec(header)?.[1]) / 635;
+      // The rule needs 150 twips and the separate body-side gap needs 3 mm (170 twips).
+      expect(margin('top') - margin('header')).toBeGreaterThanOrEqual(logoTwips + 150 + 170);
+      expect(margin('bottom') - margin('footer')).toBeGreaterThanOrEqual(150 + 170 + 120 + 180);
+      expect(header).toMatch(/<w:bottom w:val="single"[\s\S]*?<\/w:p><w:p><w:pPr><w:spacing [^>]*w:line="170"/);
+      expect(footer).toMatch(/w:line="170"[\s\S]*?<w:top w:val="single"[\s\S]*?<w:tbl>/);
+      expect(xml.match(/<w:gridCol\b/g)).toHaveLength(8);
+      expect(xml.match(/<w:tr>/g)).toHaveLength(96);
+      expect(xml).toContain('<w:tblHeader');
+      expect(xml).not.toMatch(/<w:(?:noWrap|tblpPr|cantSplit)\b/);
+      expect(xml).toContain('test_city_coast_94');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('uses a single full-width cell when only the center slot is filled', async () => {
     const { text } = await build({ footer: { right: { type: 'empty' }, center: { type: 'text', value: 'contacts' } } });
     const footer = await text('word/footer1.xml');

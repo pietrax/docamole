@@ -1,6 +1,6 @@
 # Docamole Desktop
 
-Docamole Desktop 3.0.0-alpha.2 is a [development preview](#build-and-test-from-source) for macOS (Apple silicon and Intel) and Windows (x64).
+Docamole Desktop 3.0.0-alpha.3 is a [development preview](#build-and-test-from-source) for macOS (Apple silicon and Intel) and Windows (x64).
 
 Extract the ZIP. On Mac, move `Docamole.app` to Applications and open it. On Windows, keep the folder together and open `Docamole.exe`. The app includes everything needed for local PDF and Word export, including Pandoc and Typst. A custom typeface may look different if it is missing on your computer.
 

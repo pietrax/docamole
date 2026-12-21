@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildTypstTemplate, resolveTypstFont, textContent, typstString, type TypstContext } from '../src/core/typst.js';
 import { parseTemplate } from '../src/core/theme.js';
@@ -102,6 +102,38 @@ describe('buildTypstTemplate', () => {
 });
 
 describe.runIf(hasTools)('real compilation with pandoc and typst', () => {
+  it('wraps long identifiers inside narrow PDF cells without splitting short numbers', async () => {
+    const dir = await tempDir();
+    try {
+      await writeFile(join(dir, 'template.typ'), buildTypstTemplate(ctx()));
+      const markdown = [
+        '| Date | Model | Sample | Score | Area | Roof | Road | Pool |',
+        '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |',
+        '| 2026-11-05 | model_v6 | test_northern_valley_county | 0.6444 | 0.8888 | | 0.6400 | |',
+        '| 2026-11-06 | v5 | `a_really_long_code_identifier` | 0.6555 | | | | |',
+      ].join('\n');
+      await run('pandoc', ['-f', 'markdown', '-t', 'typst', '--template', 'template.typ', '-o', 'doc.typ'], {
+        cwd: dir, input: markdown,
+      });
+      // Measure the actual typeset rows. Checking for a valid PDF alone misses overlapping text.
+      await appendFile(join(dir, 'doc.typ'), [
+        '', '#context {',
+        '  let height(sample) = measure(width: 480pt, table(columns: (12.5%,) * 8,',
+        '    [Date], [Model], sample, [0.6444], [], [], [], [])).height',
+        '  let one = height([short])',
+        '  assert(height([0.1234]) == one)',
+        '  assert(height([test\\_many\\_counties\\_long\\_name\\_here\\_and\\_there]) > 2 * one)',
+        '  assert(height([`identifierthatistoolongandshouldbewrapped`]) > 2 * one)',
+        '  assert(height([#link("https://example.org")[longidentifierwithoutseparators]]) > one)',
+        '}',
+      ].join('\n'));
+      await run('typst', ['compile', '--root', '.', 'doc.typ', 'doc.pdf'], { cwd: dir });
+      expect((await readFile(join(dir, 'doc.pdf'))).subarray(0, 5).toString()).toBe('%PDF-');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   const md = [
     '---',
     'title: "Title $ \\"odd\\""',

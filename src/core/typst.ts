@@ -139,6 +139,51 @@ function titleBlock(ctx: TypstContext): string {
   return lines.join('\n');
 }
 
+// Use the actual cell width and the current font, including inline code. Only
+// break a token if it cannot fit on a line of its own. Never add visible hyphens
+// or invisible characters to identifiers, or change the target of a link.
+function tableWrapping(size: number): string {
+  return String.raw`#show table: it => {
+  let n = if type(it.columns) == int { it.columns } else { it.columns.len() }
+  if n >= 6 {
+    set text(size: ${pt(Math.max(8, size * 0.9))})
+    set par(leading: 0.5em)
+    it
+  } else { it }
+}
+#show table.cell: cell => layout(size => {
+  let pad = cell.inset
+  let room = size.width - (if type(pad) == dictionary { pad.left + pad.right } else { 2 * pad })
+  show regex("\\S+"): word => context {
+    if measure(word).width <= room {
+      word
+    } else {
+      let line = ""
+      for part in word.text.matches(regex("[^_./:-]*[_./:-]|[^_./:-]+")) {
+        let run = part.text
+        if line != "" and measure(line + run).width > room {
+          line
+          linebreak()
+          line = ""
+        }
+        if measure(run).width > room {
+          for c in run.clusters() {
+            if line != "" and measure(line + c).width > room {
+              line
+              linebreak()
+              line = ""
+            }
+            line += c
+          }
+        } else { line += run }
+      }
+      line
+    }
+  }
+  cell
+})`;
+}
+
 export function buildTypstTemplate(ctx: TypstContext): string {
   const t = ctx.template;
   const s = t.fonts.size;
@@ -185,7 +230,8 @@ export function buildTypstTemplate(ctx: TypstContext): string {
     '#show link: set text(fill: c-accent)',
     `#show raw.where(block: true): it => block(fill: rgb("${t.blocks.codeBackground}"), inset: 8pt, radius: 3pt, width: 100%, it)`,
     quote,
-    `#set table(inset: 6pt, stroke: 0.5pt + rgb("${lighten(c.muted, 0.5)}")${striped})`,
+    `#set table(inset: (x: 4pt, y: 6pt), stroke: 0.5pt + rgb("${lighten(c.muted, 0.5)}")${striped})`,
+    tableWrapping(s),
     '#show figure.where(kind: table): set figure.caption(position: top)',
     // Pandoc wraps tables in figure(align(center)[table(align: auto…)]): let them break across
     // pages, and left-align cells that Markdown leaves without an explicit alignment.

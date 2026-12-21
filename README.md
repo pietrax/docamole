@@ -13,15 +13,15 @@
 
 ## Download Docamole Desktop
 
-**3.0.0-alpha.3** · Preview for macOS and Windows · [Setup instructions](#desktop-preview)
+**3.0.0-alpha.4** · Preview for macOS and Windows · [Setup instructions](#desktop-preview)
 
 | Download | Size |
 | --- | ---: |
-| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.3/docamole-3.0.0-alpha.3-macos-arm64-notarized.zip)** | 192 MiB |
-| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.3/docamole-3.0.0-alpha.3-macos-x64-notarized.zip)** | 185 MiB |
-| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.3/docamole-3.0.0-alpha.3-windows-x64.zip)** | 234 MiB |
+| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.4/docamole-3.0.0-alpha.4-macos-arm64-notarized.zip)** | 192 MiB |
+| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.4/docamole-3.0.0-alpha.4-macos-x64-notarized.zip)** | 185 MiB |
+| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.4/docamole-3.0.0-alpha.4-windows-x64.zip)** | 234 MiB |
 
-Both Mac apps are signed and notarized. Windows may show a SmartScreen warning because the app is unsigned. [Release notes and checksums](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.3)
+Both Mac apps are signed and notarized. Windows may show a SmartScreen warning because the app is unsigned. [Release notes and checksums](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.4)
 
 **Stable CLI and integrations · 2.0.0**
 
@@ -43,7 +43,7 @@ Want to try a few lines first? The [browser playground](https://docamole.dev/#pl
 
 Desktop runs on macOS and Windows. On Linux, use the [CLI and local web editor](#cli-and-local-web-editor).
 
-**The [Desktop downloads](#download-docamole-desktop) include Pandoc and Typst.** Check the ZIP against its matching [SHA-256 file](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.3) and extract it. You can export PDFs and Word documents offline from the first launch.
+**The [Desktop downloads](#download-docamole-desktop) include Pandoc and Typst.** Check the ZIP against its matching [SHA-256 file](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.4) and extract it. You can export PDFs and Word documents offline from the first launch.
 
 - **Mac** — Move `Docamole.app` to Applications and open it.
 - **Windows** — Keep the extracted folder together and launch `Docamole.exe`.

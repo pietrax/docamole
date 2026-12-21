@@ -17,11 +17,11 @@
 
 | Download | Size |
 | --- | ---: |
-| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17382255365)** | 121 MiB |
-| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17381699088)** | 128 MiB |
-| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/actions/runs/50664776136/artifacts/17380859091)** | 162 MiB |
+| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.1/docamole-3.0.0-alpha.1-macos-arm64-notarized.zip)** | 123 MiB |
+| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.1/docamole-3.0.0-alpha.1-macos-x64-notarized.zip)** | 130 MiB |
+| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.1/docamole-3.0.0-alpha.1-windows-x64.zip)** | 163 MiB |
 
-Sign in to GitHub to download these builds. The links expire on **27 December 2026**. [Find newer desktop builds](https://github.com/pietrax/docamole/actions?query=workflow%3A%22Desktop+preview%22+branch%3Afeature%2Fv3-desktop+is%3Asuccess).
+The Mac apps are signed and notarized by Apple. [Release notes and checksums](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.1)
 
 **Stable CLI and integrations · 2.0.0**
 
@@ -44,10 +44,10 @@ Want to try a few lines first? The [browser playground](https://docamole.dev/#pl
 Desktop runs on macOS and Windows. On Linux, use the [CLI and local web editor](#cli-and-local-web-editor).
 
 1. Install [Pandoc](https://pandoc.org/installing.html) 3.1.2+ and [Typst](https://github.com/typst/typst/releases) 0.12+ on your `PATH`. On macOS with Homebrew, run `brew install pandoc typst`. Desktop includes its own runtime, so you can skip Node.js.
-2. [Download the ZIP for your computer](#download-docamole-desktop). Unpack the download, then extract the app ZIP inside it. The accompanying `.sha256` file covers that inner ZIP.
+2. [Download the ZIP for your computer](#download-docamole-desktop), check it against its `.sha256` file from the [release](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.1) and extract it.
 3. On macOS, move `Docamole.app` to Applications and open it. On Windows, keep the extracted folder together and launch `Docamole.exe`.
 
-GitHub keeps desktop builds for seven days. For a newer build, open a [successful run](https://github.com/pietrax/docamole/actions?query=workflow%3A%22Desktop+preview%22+branch%3Afeature%2Fv3-desktop+is%3Asuccess) and scroll to **Artifacts**. Choose `docamole-macos-arm64-notarized` for Apple silicon, `docamole-macos-x64-notarized` for Intel or `docamole-windows-x64-preview` for Windows. If the files have expired, [build from source](#build-from-source).
+The Windows build is not signed yet, so SmartScreen may ask for confirmation. To test a build newer than this preview, sign in to GitHub, open a [successful run](https://github.com/pietrax/docamole/actions?query=workflow%3A%22Desktop+preview%22+branch%3Afeature%2Fv3-desktop+is%3Asuccess) and scroll to **Artifacts**. Choose `docamole-macos-arm64-notarized` for Apple silicon, `docamole-macos-x64-notarized` for Intel or `docamole-windows-x64-preview` for Windows. GitHub keeps these test builds for seven days. If they have expired, [build from source](#build-from-source).
 
 ### CLI and local web editor
 

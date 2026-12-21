@@ -5,7 +5,8 @@
 <p align="center"><strong>Freshly squeezed documents.</strong></p>
 <p align="center">
   <strong><a href="https://docamole.dev/?utm_source=github&amp;utm_medium=referral&amp;utm_campaign=docamole_2#playground">Try it in your browser</a></strong> ·
-  <a href="#installation">Install</a> ·
+  <a href="#download-docamole-desktop">Download Desktop</a> ·
+  <a href="#installation">Install the CLI</a> ·
   <a href="docs/github-action.md">GitHub Action</a> ·
   <a href="#use-with-agents">AI agents</a> ·
   <a href="#upgrading-from-mdpress">Upgrading from mdpress</a>
@@ -13,9 +14,25 @@
 
 **Your AI writes Markdown. Your team delivers branded PDF and Word documents.**
 
+## Download Docamole Desktop
+
+**3.0.0-alpha.3** · Preview for macOS and Windows · [Desktop guide](https://github.com/pietrax/docamole/blob/desktop-v3.0.0-alpha.3/docs/desktop.md)
+
+Drop Markdown files into the app to create branded PDFs and editable Word documents offline. Pandoc and Typst are included.
+
+| Download | Size |
+| --- | ---: |
+| **[↓ Mac · Apple silicon (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.3/docamole-3.0.0-alpha.3-macos-arm64-notarized.zip)** | 192 MiB |
+| **[↓ Mac · Intel (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.3/docamole-3.0.0-alpha.3-macos-x64-notarized.zip)** | 185 MiB |
+| **[↓ Windows · x64 (ZIP)](https://github.com/pietrax/docamole/releases/download/desktop-v3.0.0-alpha.3/docamole-3.0.0-alpha.3-windows-x64.zip)** | 234 MiB |
+
+Both Mac apps are signed and notarized. Windows may show a SmartScreen warning because the app is unsigned. [Release notes and checksums](https://github.com/pietrax/docamole/releases/tag/desktop-v3.0.0-alpha.3)
+
+## Try Docamole in your browser or terminal
+
 Edit the sample in the browser and download a Word document without an account or installation. The playground supports basic Markdown and uses your browser’s print dialog for PDF.
 
-For the full workflow, [install Docamole](#installation). Design a template once in the local editor. Use the editor, CLI or an AI assistant to turn the same Markdown into an editable Word document for review and a PDF for delivery. Both use your team's logo, typography, colors, headers and footers.
+For automation, [install the CLI](#installation). Design a template once in the local editor. Use the editor, CLI or an AI assistant to turn the same Markdown into an editable Word document for review and a PDF for delivery. Both use your team's logo, typography, colors, headers and footers.
 
 ```sh
 docamole render brief.md -t report -f pdf,docx --offline
